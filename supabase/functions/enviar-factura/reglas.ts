@@ -155,7 +155,7 @@ ${nota ? `<p style="margin:18px 0 0;font-size:14px;color:#554f59">Nota: ${escapa
   return { asunto, html, texto };
 }
 
-export type AvisoDelPedidoWeb = "recibido" | "listo" | "salio" | "cancelado";
+export type AvisoDelPedidoWeb = "recibido" | "listo" | "salio" | "retirado" | "cancelado";
 
 export interface DatosDelPedidoWeb {
   aviso: AvisoDelPedidoWeb;
@@ -205,6 +205,11 @@ export function armarMailPedidoWeb(d: DatosDelPedidoWeb): { asunto: string; html
     asunto = `Tu pedido ${n} salió`;
     cuerpo = `Tu pedido ${n} ya salió${destino ? ` hacia ${destino}` : ""}.`;
     cierre = "Gracias por tu compra.";
+  } else if (d.aviso === "retirado") {
+    // La constancia de que pagó y retiró: con proforma no hay otro mail (30/11).
+    asunto = `Retiraste tu pedido ${n}`;
+    cuerpo = `Retiraste tu pedido ${n} en el local. Te dejamos el detalle.`;
+    cierre = "¡Gracias por tu compra!";
   } else {
     asunto = `Tu pedido ${n} se canceló`;
     cuerpo = `Cancelamos tu pedido ${n}.` +
@@ -213,9 +218,11 @@ export function armarMailPedidoWeb(d: DatosDelPedidoWeb): { asunto: string; html
   }
   asunto = `${asunto} · ${d.comercio}`;
 
-  // Cómo se paga, mientras el pedido sigue en pie.
+  // Cómo se paga, mientras el pedido sigue en pie. Al retirarlo, sólo si quedó pagado.
   const pago = d.aviso === "cancelado" || d.aviso === "salio"
     ? ""
+    : d.aviso === "retirado"
+    ? (d.pagado ? "Pagado." : "")
     : d.pagado
     ? "Ya está pagado."
     : d.entrega === "retira"

@@ -276,6 +276,7 @@ Para la tienda esto significa dos cosas:
 | Recibimos tu pedido | Apenas el pedido se registra |
 | Tu pedido está listo para retirar | Cuando el local lo marca preparado, si es para retirar |
 | Tu pedido salió | Cuando el local lo marca entregado, si es con envío |
+| Retiraste tu pedido | Cuando el local lo marca entregado, si es para retirar: el detalle y si quedó pagado |
 | La factura | Cuando se emite, con el PDF adjunto |
 | Tu pedido se canceló | Cuando se cancela; si se pagó en la web, dice cuánto se devuelve |
 

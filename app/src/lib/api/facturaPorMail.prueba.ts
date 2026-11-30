@@ -246,6 +246,22 @@ describe('los avisos del pedido de la tienda', () => {
     expect(m.html).not.toContain('<gato>')
   })
 
+  it('retirado: la constancia de que pagó y retiró, con el detalle', () => {
+    const m = armarMailPedidoWeb({ ...WEB, aviso: 'retirado', pagado: true })
+    expect(m.asunto).toBe('Retiraste tu pedido GR-MX35GJYV914 · Agroveterinaria Gross')
+    expect(m.texto).toContain('Retiraste tu pedido GR-MX35GJYV914 en el local.')
+    expect(m.texto).toContain('Total: $ 58.000,00')
+    expect(m.texto).toContain('Pagado.')
+    expect(m.texto).toContain('¡Gracias por tu compra!')
+    expect(m.texto).not.toContain('Lo pagás al retirarlo.')
+  })
+
+  it('retirado sin cobrar (cuenta corriente): no dice que está pagado', () => {
+    const m = armarMailPedidoWeb({ ...WEB, aviso: 'retirado', pagado: false })
+    expect(m.texto).not.toContain('Pagado.')
+    expect(m.texto).not.toContain('Lo pagás al retirarlo.')
+  })
+
   it('recibido con envío y pagado en la web', () => {
     const m = armarMailPedidoWeb({ ...WEB, entrega: 'envio', pagado: true })
     expect(m.texto).toContain('Te avisamos por mail cuando salga.')

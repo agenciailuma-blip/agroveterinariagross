@@ -17,6 +17,7 @@ llegó a José porque la tienda lo tenía apagado). Pedido del 30/11: sumar «li
 | Recibimos tu pedido | Apenas entra el pedido de la tienda |
 | Tu pedido está listo para retirar | Al marcarlo *Preparado*, si es para retirar |
 | Tu pedido salió | Al marcarlo *Entregado*, si es con envío |
+| Retiraste tu pedido | Al marcarlo *Entregado*, si es para retirar: la constancia de que pagó y retiró, con el detalle y «Pagado» si la venta está cobrada (sumado el 30/11: con proforma no salía ningún mail) |
 | La factura | Como hoy, sin cambios |
 | Tu pedido se canceló | Al cancelarlo; si pagó en la web, dice cuánto se le devuelve |
 

@@ -41,7 +41,7 @@ interface Aviso {
 /* Un aviso reintentado puede haber quedado viejo: no se avisa «listo» de un pedido cancelado. */
 function sigueVigente(aviso: AvisoDelPedidoWeb, estado: string): boolean {
   if (aviso === "cancelado") return estado === "cancelado";
-  if (aviso === "salio") return estado === "entregado";
+  if (aviso === "salio" || aviso === "retirado") return estado === "entregado";
   if (aviso === "listo") return estado === "preparado";
   return estado === "recibido" || estado === "preparado";
 }
@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
       const { data: p } = await servidor
         .from("pedido_tienda")
         .select(`id, estado, numero_externo, entrega, pagado_en_la_web, domicilio, localidad,
-                 venta:venta_id(total, lineas:venta_linea(orden, descripcion, cantidad, importe))`)
+                 venta:venta_id(total, estado, lineas:venta_linea(orden, descripcion, cantidad, importe))`)
         .eq("id", a.pedido_id)
         .maybeSingle();
       if (!p) {
@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const venta = uno(p.venta as never) as
-        | { total: number; lineas: { orden: number; descripcion: string; cantidad: number; importe: number }[] }
+        | { total: number; estado: string; lineas: { orden: number; descripcion: string; cantidad: number; importe: number }[] }
         | null;
       let reintegro = 0;
       if (a.tipo === "cancelado" && p.pagado_en_la_web) {
@@ -131,7 +131,8 @@ Deno.serve(async (req: Request) => {
         numero: String(p.numero_externo),
         receptor: "",
         entrega: p.entrega === "envio" ? "envio" : "retira",
-        pagado: !!p.pagado_en_la_web,
+        // Al retirarlo, la constancia de pago vale también si se cobró en el local.
+        pagado: !!p.pagado_en_la_web || (a.tipo === "retirado" && venta?.estado === "cobrada"),
         destino: [p.domicilio, p.localidad].filter((x) => String(x ?? "").trim()).join(", "),
         lineas: (venta?.lineas ?? [])
           .sort((x, y) => x.orden - y.orden)

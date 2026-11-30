@@ -13,7 +13,7 @@ Todas las llamadas usan la misma clave y la misma dirección base que la API de 
 | Mail que hoy envía la tienda | Desde ahora |
 |---|---|
 | Pago pendiente, pago aprobado, pendiente de revisión, pedido confirmado | «Recibimos tu pedido», al registrarse el pedido. Si se paga por transferencia, trae los datos para transferir |
-| Pedido entregado | «Listo para retirar» (si retira) y «Salió» (si es con envío), cuando el local lo marca |
+| Pedido entregado | «Listo para retirar» y «Retiraste tu pedido» (si retira), «Salió» (si es con envío), cuando el local lo marca |
 | Pedido cancelado | «Se canceló», con lo que se devuelve si se pagó en la web |
 | — | La factura, con el PDF adjunto |
 | Verificación de correo, recuperación de contraseña | El sistema, a pedido de la tienda (ver «Mails de cuenta») |
