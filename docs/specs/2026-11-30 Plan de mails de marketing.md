@@ -15,6 +15,15 @@ tamaño: grande (base, API de la tienda, mails, datos personales)
 >
 > Lo que la sección «Piezas» dice de cupones en el sistema (punto 3) queda reemplazado por lo de
 > arriba.
+>
+> **Visto en el panel de la tienda el 30/11** (homologacion.agroveterinariagross.com.ar/admin): la
+> tienda ya tiene cupones (monto o %, mínimo, usos por cliente, exclusivo de bienvenida), beneficio
+> de bienvenida, carrito abandonado, «producto visitado», campañas por mail y push, y compras
+> programadas con recordatorio por WhatsApp y push. Además manda mails de cuenta (verificación,
+> contraseña) y de arrepentimiento. **La tienda va a apagar todos sus mails**, así que el sistema
+> los toma todos, incluidos los de cuenta (a pedido de la tienda). El recordatorio de reposición
+> convive con las compras programadas: a quien tiene una programada no se le manda. El contrato
+> con la tienda: [`mails-tienda.md`](../mails-tienda.md).
 
 # Plan de mails de marketing
 
