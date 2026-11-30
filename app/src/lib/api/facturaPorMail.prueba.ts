@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 import {
   armarMail,
   armarMailPedido,
+  armarMailPedidoWeb,
   correoValido,
   errorDelCorreo,
   nombreDelPdf,
@@ -209,5 +210,75 @@ describe('el pedido mayorista por mail', () => {
   it('invita a responder sólo si alguien va a leer la respuesta', () => {
     expect(armarMailPedido(PEDIDO).texto).not.toContain('respondé')
     expect(armarMailPedido({ ...PEDIDO, respondible: true }).html).toContain('respondé este mail')
+  })
+})
+
+describe('los avisos del pedido de la tienda', () => {
+  const WEB = {
+    aviso: 'recibido' as const,
+    numero: 'GR-MX35GJYV914',
+    receptor: 'José',
+    entrega: 'retira' as const,
+    pagado: false,
+    destino: '',
+    lineas: [
+      { nombre: 'Bravecto 20-40 kg', cantidad: 1, importe: 40000 },
+      { nombre: 'Pipeta <gato>', cantidad: 2, importe: 18000 },
+    ],
+    total: 58000,
+    reintegro: 0,
+    comercio: 'Agroveterinaria Gross',
+    domicilio: 'Av. Sarmiento 100, Oberá',
+    telefono: '3755 400000',
+    logo: 'https://ejemplo.com/logo.png',
+    respondible: false,
+  }
+
+  it('recibido: dice el número, el detalle y cómo se paga', () => {
+    const m = armarMailPedidoWeb(WEB)
+    expect(m.asunto).toBe('Recibimos tu pedido GR-MX35GJYV914 · Agroveterinaria Gross')
+    expect(m.texto).toContain('Hola, José:')
+    expect(m.texto).toContain('Te avisamos por mail cuando esté listo para retirar.')
+    expect(m.texto).toContain('2 × Pipeta <gato>: $ 18.000,00')
+    expect(m.texto).toContain('Total: $ 58.000,00')
+    expect(m.texto).toContain('Lo pagás al retirarlo.')
+    expect(m.html).toContain('Pipeta &lt;gato&gt;')
+    expect(m.html).not.toContain('<gato>')
+  })
+
+  it('recibido con envío y pagado en la web', () => {
+    const m = armarMailPedidoWeb({ ...WEB, entrega: 'envio', pagado: true })
+    expect(m.texto).toContain('Te avisamos por mail cuando salga.')
+    expect(m.texto).toContain('Ya está pagado.')
+  })
+
+  it('listo para retirar: dice adónde pasar', () => {
+    const m = armarMailPedidoWeb({ ...WEB, aviso: 'listo' })
+    expect(m.asunto).toBe('Tu pedido GR-MX35GJYV914 está listo para retirar · Agroveterinaria Gross')
+    expect(m.texto).toContain('Podés pasar a retirarlo por el local, en Av. Sarmiento 100, Oberá.')
+    expect(m.texto).toContain('Lo pagás al retirarlo.')
+    expect(armarMailPedidoWeb({ ...WEB, aviso: 'listo', pagado: true }).texto).toContain('Ya está pagado.')
+  })
+
+  it('salió: dice adónde va y no habla del pago', () => {
+    const m = armarMailPedidoWeb({ ...WEB, aviso: 'salio', entrega: 'envio', destino: 'Belgrano 55, Campo Viera' })
+    expect(m.asunto).toBe('Tu pedido GR-MX35GJYV914 salió · Agroveterinaria Gross')
+    expect(m.texto).toContain('ya salió hacia Belgrano 55, Campo Viera.')
+    expect(m.texto).not.toContain('pagás')
+  })
+
+  it('cancelado: dice cuánto se devuelve sólo si hay algo para devolver', () => {
+    const con = armarMailPedidoWeb({ ...WEB, aviso: 'cancelado', pagado: true, reintegro: 58000 })
+    expect(con.asunto).toBe('Tu pedido GR-MX35GJYV914 se canceló · Agroveterinaria Gross')
+    expect(con.texto).toContain('Te devolvemos $ 58.000,00 por el mismo medio con el que pagaste.')
+    expect(con.texto).not.toContain('Ya está pagado.')
+    const sin = armarMailPedidoWeb({ ...WEB, aviso: 'cancelado' })
+    expect(sin.texto).toContain('Cancelamos tu pedido GR-MX35GJYV914.')
+    expect(sin.texto).not.toContain('devolvemos')
+    expect(sin.texto).not.toContain('pagás')
+  })
+
+  it('a Consumidor Final no lo saluda por ese nombre', () => {
+    expect(armarMailPedidoWeb({ ...WEB, receptor: 'CONSUMIDOR FINAL' }).texto).toContain('Hola:')
   })
 })

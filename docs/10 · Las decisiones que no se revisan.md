@@ -46,5 +46,8 @@ Lo que viaja son **las mismas operaciones que van a Supabase, sin traducir**, co
 
 **La consecuencia operativa hay que decirla:** la PC de la caja tiene que estar prendida. Ya lo estaba —es donde se cobra—, pero ahora las otras dependen de ella cuando no hay internet.
 
+### Todos los mails al comprador los manda el sistema *(decidido con Gross el 27/11)*
+La tienda online es sólo el punto de contacto entre el comprador y el negocio: toma el pedido y lo pasa. **Todo mail de un pedido o una compra de la tienda —recibimos tu pedido, listo para retirar, salió, factura, cancelación— sale del sistema**, con su remitente y su marca. La tienda no manda mails al comprador. Antes se repartían y los de la tienda pisaban los del sistema.
+
 ---
 

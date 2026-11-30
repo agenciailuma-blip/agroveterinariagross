@@ -183,7 +183,7 @@ curl -s -X POST "https://ywggnhoifhtoncnxrodh.supabase.co/functions/v1/api-tiend
 | `pagado` | opcional | `true` si el comprador ya pagó en la web. Por omisión, `false` |
 | `medio_pago` | opcional | `mercado_pago`, `transferencia`, `efectivo` u `otro`. Con Mercado Pago, el pedido se envía **cuando Mercado Pago confirma el pago**, con `pagado: true`. Con transferencia o efectivo llega con `pagado: false`: el local lo cobra en su caja cuando llega la plata |
 | `referencia_pago` | opcional | El identificador del pago en la pasarela. Queda anotado en la venta |
-| `comprador.email` | opcional | A esa dirección se envía la factura |
+| `comprador.email` | opcional | A esa dirección el sistema envía los avisos del pedido y la factura. Sin email, el comprador no recibe mails |
 | `comprador.documento` | opcional | DNI o CUIT, sin puntos ni guiones. Permite reconocer al comprador si ya es cliente del local. Con un CUIT, el sistema trae de ARCA su nombre y su condición frente al IVA |
 | `comprador.tipo_documento` | opcional | `DNI`, `CUIT` o `CUIL`. Sin él se deduce por la cantidad de dígitos |
 | `comprador.condicion_iva` | opcional | `consumidor_final` (por omisión), `responsable_inscripto`, `monotributo` o `exento`. No hace falta preguntarla: con el CUIT, el local la confirma con ARCA antes de facturar |
@@ -264,8 +264,22 @@ Si no alcanza el stock, **el pedido entra igual** y queda marcado. Es a propósi
 Para la tienda esto significa dos cosas:
 
 - La respuesta de `POST /pedidos` **no trae número de factura**, y no hay que esperarlo.
-- El mail de «recibimos tu pedido» lo envía la tienda. El de la factura lo envía el sistema, más tarde.
+- La factura le llega al comprador por mail, enviada por el sistema.
 - Cuándo quedó facturado se ve en [`GET /pedidos/{numero}`](#get-pedidosnumero).
+
+### Los mails al comprador
+
+**Todos los mails al comprador los envía el sistema**, desde la dirección del local. La tienda no envía mails al comprador sobre sus pedidos: si los enviara, el comprador recibiría dos de cada uno.
+
+| Mail | Cuándo sale |
+|---|---|
+| Recibimos tu pedido | Apenas el pedido se registra |
+| Tu pedido está listo para retirar | Cuando el local lo marca preparado, si es para retirar |
+| Tu pedido salió | Cuando el local lo marca entregado, si es con envío |
+| La factura | Cuando se emite, con el PDF adjunto |
+| Tu pedido se canceló | Cuando se cancela; si se pagó en la web, dice cuánto se devuelve |
+
+Cada uno sale una sola vez por pedido, y sólo si el pedido trae `comprador.email`.
 
 ### Responsable inscripto
 
@@ -424,7 +438,7 @@ La factura la emite el sistema de gestión ante ARCA y se envía por mail al com
 | Dato | Por qué |
 |---|---|
 | Nombre y apellido, o razón social | Es el receptor del comprobante |
-| Email | A esa dirección se envía la factura |
+| Email | A esa dirección se envían los avisos del pedido y la factura |
 | DNI o CUIT | Identifica al receptor ante ARCA, y permite reconocer al comprador si ya es cliente del local. **Quien quiere factura A da su CUIT**: con él, el sistema trae de ARCA la condición frente al IVA y la clase de factura que corresponde, así que no hace falta preguntarla |
 | Forma de pago | Mercado Pago, transferencia o efectivo: determina si la venta queda cobrada o esperando en la caja |
 | Entrega | Retiro en el local o envío, con el domicilio en ese caso |

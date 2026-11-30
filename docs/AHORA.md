@@ -1,5 +1,5 @@
 ---
-actualizado: 2026-11-28
+actualizado: 2026-11-30
 estado: en curso
 ---
 
@@ -12,6 +12,12 @@ estado: en curso
 
 ## Dónde está todo, hoy
 
+**Andando (30/11, sólo base y función, sin versión nueva): todos los mails al comprador de la tienda los manda el sistema.** Decidido con Gross el 27/11 ([decisiones](10%20·%20Las%20decisiones%20que%20no%20se%20revisan.md)); la tienda no manda más mails al comprador. Aviso de Lucas del 30/11: a José no le llegó el mail de su compra GR-MX35GJYV914 (para retirar, paga en el local): era el «recibimos tu pedido» de la tienda, que lo tenía apagado; la factura le sale sola al cobrarse en la caja. Spec: [`specs/2026-11-30 Mail de pedido listo para retirar.md`](specs/2026-11-30%20Mail%20de%20pedido%20listo%20para%20retirar.md).
+- **Los mails:** recibimos tu pedido (al entrar), listo para retirar (al marcarlo preparado, si retira), salió (al entregarlo, si es con envío), se canceló (con lo que se le devuelve si pagó en la web), y la factura como siempre. Una vez cada uno, sólo con mail del comprador, sin nombre en el saludo, hasta 3 «recibimos» por dirección por día; direcciones de prueba (`example.com`, `testuser.com`, `.test`) no reciben.
+- **Cómo:** el trigger de `pedido_tienda` anota en `pedido_tienda_mail` y llama por pg_net a la función **`mails-pedidos`** (sin sesión; la llamada lleva la clave del Vault `mails_pedidos_aviso`). Reintento cada 10 min hasta 3 veces (cron `mails-pedidos-reintento`); lo que no salió en un día se descarta. Base: [`20261130120000`](../supabase/migrations/20261130120000_los_mails_del_pedido_web.sql), aplicada. Lo ya pasado no se mandó.
+- **Probado:** el disparador en transacción deshecha (listo una sola vez, salió, cancelado; con envío no hay «listo»); de punta a punta contra la casilla de prueba de Resend: quedó `enviado` (la fila de prueba se borró). Muestra: [`evidencia/2026-11-30-mail-listo-para-retirar.html`](evidencia/2026-11-30-mail-listo-para-retirar.html). 1036 pruebas verdes, tipos sin errores; revisores de código y seguridad aprobaron en la segunda vuelta.
+- **Falta:** que **la tienda apague sus mails al comprador** (si no, llegan dos); está escrito en [`api-tienda.md`](api-tienda.md). Mirar `pedido_tienda_mail` con el primer pedido real. En pantalla no se ve todavía si un aviso falló. Pendiente de seguridad viejo: el mail de la factura web saluda con el nombre del receptor fiscal, que sale del cliente reconocido por documento.
+
 **Publicada: 0.27.9 (28/11; `latest.json` lo confirma; incluye la 0.27.7 y la 0.27.8). Falta ver que cada PC la tome. Quien vende abre en el Mostrador y quien cobra en la Caja.** Al abrir el sistema o ingresar: rol Cajero, a la Caja; rol Vendedor, al Mostrador, salvo en una PC configurada como Caja (la cuenta «Caja 1 (Servidor)» es Vendedor; Francisco eligió que mande el puesto). El resto no cambia (el Encargado, que no tiene permiso de vender y sí de mayorista, ya abría en Mayorista), y el Inicio sigue en el menú. Al cerrar sesión, quien ingrese después arranca desde el principio ([`pantallaInicial.ts`](../app/src/lib/pantallaInicial.ts)). Probado en el navegador con usuarios inventados, sin base.  Sin cambios en la base.
 
 **Publicada con la 0.27.9: 0.27.8 (28/11). Menos consultas al servidor y la factura web por mail.** Spec: [`specs/2026-11-28 Menos consultas y la factura web por mail.md`](specs/2026-11-28%20Menos%20consultas%20y%20la%20factura%20web%20por%20mail.md).
@@ -23,7 +29,7 @@ estado: en curso
 **⚠️ Cupos de Supabase, mails y un comprobante trabado (revisado el 28/11).**
 - **Transferencia pasada:** 5,58 de 5 GB en el ciclo 12/11–12/12 (ERP 1,83; el resto, la tienda). **Registros:** 2,01 de 1 GB (ERP 1,93). Ni con la 0.27.8 alcanza seguro el plan gratis: el plan Pro lo decide Lucas.
 - **Comprobante trabado:** un navegador (gross-sistema.pages.dev, usuario de Lucas, Caja 1) reintentó 977 veces `emitir_remito_directo` el 27/11 de 15:15 a 22:51: el número ya existe. Ese papel puede no estar en el sistema; hay que mirar los pendientes en ese navegador. La cola no resuelve sola un número repetido.
-- **Mails:** llegan (Resend, 28/11). La dirección de un cliente rebota y la A 0006-00004524 no le llegó (verlo en Resend y corregir su ficha). Los avisos del pedido web son de la tienda (`api-tienda.md`) y tiene que volver a activarlos. A mano: GR-MWZBZN03210 (mandar la factura) y GR-MWW366XC434 (pagado el 25/11, sin facturar).
+- **Mails:** llegan (Resend, 28/11). La dirección de un cliente rebota y la A 0006-00004524 no le llegó (verlo en Resend y corregir su ficha). Los avisos del pedido web los manda el sistema desde el 30/11 (ver arriba). A mano: GR-MWZBZN03210 (mandar la factura) y GR-MWW366XC434 (pagado el 25/11, sin facturar).
 - **Tienda:** consulta cada 4 minutos cuatro pedidos que no existen acá (GR-MWJWNRTV187, GR-MWPGBEDT193, GR-MWNNFS2V688, GR-MWP1QXTT185): 1.460 errores por día.
 - **0.27.6:** «La venta esta cobrada» no volvió a aparecer en los registros desde el 27/11 a las 11:53.
 

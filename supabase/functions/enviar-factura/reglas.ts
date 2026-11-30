@@ -155,6 +155,108 @@ ${nota ? `<p style="margin:18px 0 0;font-size:14px;color:#554f59">Nota: ${escapa
   return { asunto, html, texto };
 }
 
+export type AvisoDelPedidoWeb = "recibido" | "listo" | "salio" | "cancelado";
+
+export interface DatosDelPedidoWeb {
+  aviso: AvisoDelPedidoWeb;
+  numero: string; // el de la tienda: «GR-MX35GJYV914»
+  receptor: string;
+  entrega: "retira" | "envio";
+  pagado: boolean; // pagado en la web
+  /** Adónde va, si es con envío. */
+  destino: string;
+  lineas: { nombre: string; cantidad: number; importe: number }[];
+  total: number;
+  /** Lo que se le devuelve al cancelar un pedido pagado en la web. */
+  reintegro: number;
+  comercio: string;
+  domicilio: string;
+  telefono: string;
+  logo: string;
+  respondible: boolean;
+}
+
+/*
+  Los avisos del pedido de la tienda (decidido con Gross el 27/11: todo
+  mail al comprador lo manda el sistema). Uno por paso: lo recibimos,
+  está listo para retirar, salió, se canceló. Todos con el detalle, que
+  es lo que el comprador quiere ver en el teléfono.
+*/
+export function armarMailPedidoWeb(d: DatosDelPedidoWeb): { asunto: string; html: string; texto: string } {
+  const n = d.numero.trim();
+  const nombre = d.receptor && !/consumidor final/i.test(d.receptor) ? d.receptor.trim() : "";
+  const saludo = nombre ? `Hola, ${nombre}:` : "Hola:";
+  const destino = d.destino.trim();
+
+  let asunto: string;
+  let cuerpo: string;
+  let cierre: string;
+  if (d.aviso === "recibido") {
+    asunto = `Recibimos tu pedido ${n}`;
+    cuerpo = `Recibimos tu pedido ${n}. ` +
+      (d.entrega === "retira" ? "Te avisamos por mail cuando esté listo para retirar." : "Te avisamos por mail cuando salga.");
+    cierre = "Gracias por tu compra.";
+  } else if (d.aviso === "listo") {
+    asunto = `Tu pedido ${n} está listo para retirar`;
+    cuerpo = `Tu pedido ${n} ya está listo. Podés pasar a retirarlo por el local` +
+      (d.domicilio.trim() ? `, en ${d.domicilio.trim()}.` : ".");
+    cierre = "¡Te esperamos!";
+  } else if (d.aviso === "salio") {
+    asunto = `Tu pedido ${n} salió`;
+    cuerpo = `Tu pedido ${n} ya salió${destino ? ` hacia ${destino}` : ""}.`;
+    cierre = "Gracias por tu compra.";
+  } else {
+    asunto = `Tu pedido ${n} se canceló`;
+    cuerpo = `Cancelamos tu pedido ${n}.` +
+      (d.reintegro > 0 ? ` Te devolvemos ${importe(d.reintegro)} por el mismo medio con el que pagaste.` : "");
+    cierre = "";
+  }
+  asunto = `${asunto} · ${d.comercio}`;
+
+  // Cómo se paga, mientras el pedido sigue en pie.
+  const pago = d.aviso === "cancelado" || d.aviso === "salio"
+    ? ""
+    : d.pagado
+    ? "Ya está pagado."
+    : d.entrega === "retira"
+    ? "Lo pagás al retirarlo."
+    : "";
+
+  const pie = [d.comercio, d.domicilio, d.telefono ? `Tel. ${d.telefono}` : ""].filter(Boolean).join(" · ");
+  const consulta = d.respondible ? "Si tenés alguna consulta, respondé este mail." : "";
+
+  const texto = [
+    saludo, "", cuerpo, "",
+    ...d.lineas.map((l) => `${cantidad.format(l.cantidad)} × ${l.nombre}: ${importe(l.importe)}`),
+    "", `Total: ${importe(d.total)}`,
+    ...(pago ? [pago] : []),
+    ...(cierre ? ["", cierre] : []),
+    "", pie, ...(consulta ? [consulta] : []), "",
+  ].join("\n");
+
+  const renglones = d.lineas.map((l) =>
+    `<tr><td style="${F};font-size:14px;color:#1f2021;padding:8px 12px 8px 0;border-bottom:1px solid #d1e2e8">${escapar(l.nombre)}` +
+    `<div style="font-size:12px;color:#554f59">${escapar(`${cantidad.format(l.cantidad)} u.`)}</div></td>` +
+    `<td align="right" style="${F};font-size:14px;color:#1f2021;padding:8px 0;border-bottom:1px solid #d1e2e8;white-space:nowrap;vertical-align:top">${escapar(importe(l.importe))}</td></tr>`
+  ).join("\n");
+
+  const contenido = `<p style="margin:0 0 10px">${escapar(saludo)}</p>
+<p style="margin:0 0 22px">${escapar(cuerpo)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f0f5f7;border:1px solid #d1e2e8;border-radius:10px">
+<tr><td style="padding:10px 18px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${renglones}
+<tr><td style="${F};font-size:13px;color:#554f59;padding-top:12px">Total</td>
+<td align="right" style="${F};font-size:26px;font-weight:bold;color:#8d0b7b;white-space:nowrap;padding-top:12px">${escapar(importe(d.total))}</td></tr>
+</table>
+</td></tr></table>
+${pago ? `<p style="margin:14px 0 0;font-size:14px;color:#554f59">${escapar(pago)}</p>` : ""}
+${cierre ? `<p style="margin:24px 0 0">${escapar(cierre)}</p>` : ""}`;
+
+  const html = marco(d, asunto, cuerpo, contenido, consulta);
+  return { asunto, html, texto };
+}
+
 const F = "font-family:Ubuntu,'Segoe UI',Arial,Helvetica,sans-serif";
 
 type DelComercio = Pick<DatosDelMail, "comercio" | "domicilio" | "telefono" | "logo">;

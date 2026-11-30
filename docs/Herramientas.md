@@ -70,7 +70,7 @@ del usuario. Ante la duda, también.
 | Caja y dinero | `app/src/lib/api/caja.ts`, `cierreCaja.ts`, `deuda.ts`, `fiados.ts`, `cheques.ts`, `cuentaProveedores.ts`, `devoluciones.ts`, `costos.ts` |
 | Base local y sincronización (offline) | `app/src/lib/local/` |
 | Publicación y actualizador | `app/src-tauri/`, `app/publicar-actualizacion.mjs`, `app/verificar-dist.mjs`, `app/package.json`, `secrets/` |
-| API de la tienda y mails | `supabase/functions/api-tienda/`, `supabase/functions/enviar-factura/` |
+| API de la tienda y mails | `supabase/functions/api-tienda/`, `supabase/functions/enviar-factura/`, `supabase/functions/mails-pedidos/` (se despliega con `verify_jwt: false` y `reglas.ts` como `../enviar-factura/reglas.ts`) |
 
 ## Qué pruebas pueden escribir datos
 
