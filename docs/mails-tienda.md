@@ -31,7 +31,7 @@ Todas las llamadas usan la misma clave y la misma dirección base que la API de 
 | Carrito abandonado, producto visitado | El sistema, con los eventos que manda la tienda |
 | Beneficio de bienvenida | El sistema, con el evento de cuenta nueva |
 | Recordatorio de compra programada (por mail) | El sistema, a pedido de la tienda. WhatsApp y push siguen en la tienda |
-| Campañas (ofertas, recomendados, últimas unidades) | A definir (ver al final) |
+| Campañas (ofertas, recomendados, últimas unidades) | Siguen en la tienda, por push y WhatsApp, sin mail |
 
 Los mails del pedido ya salen solos con lo que la tienda manda hoy en `POST /pedidos`: no hace falta
 nada nuevo para ellos.
@@ -124,8 +124,6 @@ tienda a partir de su `id`. **A definir con la tienda:** el formato del enlace (
 
 ## Lo que falta definir
 
-1. **Campañas manuales** (oferta de la semana, recomendados, últimas unidades): si se arman desde
-   el sistema o se dejan sólo por push y WhatsApp desde la tienda.
-2. **El enlace de cada producto** (ver arriba).
-3. **Los datos para transferir** que van en «Recibimos tu pedido»: el local los carga en su
+1. **El enlace de cada producto** (ver arriba).
+2. **Los datos para transferir** que van en «Recibimos tu pedido»: el local los carga en su
    configuración.

@@ -10,6 +10,8 @@ tamaño: grande (base, API de la tienda, mails, datos personales)
 >   código por campaña (bienvenida, reactivación) cargado en Configuración, que la tienda crea y
 >   controla (un uso por comprador). Si la tienda prefiere códigos personales, los manda junto con
 >   la suscripción.
+> - **Las campañas manuales** (oferta de la semana, recomendados, últimas unidades) **quedan en la
+>   tienda**, por push y WhatsApp, sin mail.
 > - **Todo junto:** las tres etapas en un solo pedido. Lo de «Por etapas» queda como orden de
 >   trabajo interno, no de entrega.
 >
