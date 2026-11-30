@@ -741,7 +741,21 @@ export default function ProductoEditor({
             onCambio={(id) => set({ presentacion_id: id })}
             onCreada={(r) => onReferenciaCreada('presentaciones', r)}
           />
-          <div className="col-span-2" />
+          {/* Para el mail «se te está por terminar». Vacío: el de la categoría (Configuración). */}
+          <Campo etiqueta="Se repone cada (días)" ayuda="Vacío: lo de su categoría">
+            <input
+              type="number"
+              step="1"
+              min="1"
+              max="730"
+              value={estado.campos.dias_reposicion ?? ''}
+              onChange={(e) =>
+                set({ dias_reposicion: e.target.value === '' ? null : Math.round(Number(e.target.value)) })
+              }
+              className={`${claseInput} text-right tabular-nums`}
+              placeholder="—"
+            />
+          </Campo>
 
           <ChipsConAlta
             etiqueta="Animal"

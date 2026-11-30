@@ -65,6 +65,8 @@ export interface ProductoDetalle {
   */
   peso_kg: number | null
   unidades_por_bulto: number | null
+  /** Cada cuántos días se vuelve a comprar, para el mail «se te está por terminar». Vacío: el de su categoría. */
+  dias_reposicion: number | null
 }
 
 export interface Referencia {
@@ -426,6 +428,8 @@ export function explicarErrorDelProducto(mensaje: string): string | null {
     return 'El peso tiene que ser más que cero. Si no se sabe, dejalo vacío.'
   if (mensaje.includes('producto_unidades_por_bulto_positivas'))
     return 'Las unidades por bulto tienen que ser más que cero. Si no se sabe, dejalo vacío.'
+  if (mensaje.includes('producto_dias_reposicion_validos'))
+    return 'Los días de reposición van de 1 a 730. Para usar los de la categoría, dejalo vacío.'
   return explicarErrorDeEnvase(mensaje)
 }
 

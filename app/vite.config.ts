@@ -102,6 +102,8 @@ export default defineConfig({
         // qué está fresco y qué falta subir. Cachear respuestas de la
         // API además serviría datos viejos sin que nadie se entere.
         navigateFallback: '/index.html',
+        // La página de baja de los mails de novedades es suelta, no de la app.
+        navigateFallbackDenylist: [/^\/baja/],
       },
     })]),
   ],

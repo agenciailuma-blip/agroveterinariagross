@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Novedades por mail · Agroveterinaria Gross</title>
+<!--
+  La página de baja de los mails de novedades (reposición, reseña).
+  El enlace del mail trae la clave al azar del contacto (?t=…). Abrirla no
+  da de baja: hace falta el botón, porque los antivirus abren los enlaces.
+  La baja la hace la función baja-novedades; la de un clic de Gmail va
+  directo a la función, sin pasar por acá.
+-->
+<style>
+  @font-face { font-family: Ubuntu; src: url(/fuentes/Ubuntu-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Ubuntu; src: url(/fuentes/Ubuntu-Bold.ttf); font-weight: 700; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f0f5f7; font-family: Ubuntu, 'Segoe UI', Arial, sans-serif; color: #1f2021; }
+  main { max-width: 480px; margin: 32px auto; padding: 0 16px; }
+  .tarjeta { background: #fff; border: 1px solid #d1e2e8; border-radius: 14px; overflow: hidden; }
+  .banda { background: #8d0b7b; padding: 18px 24px; display: flex; align-items: center; gap: 12px; color: #fff; }
+  .banda img { width: 40px; height: 40px; }
+  .banda small { display: block; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #f3d6ee; }
+  .banda strong { font-size: 22px; letter-spacing: 2px; }
+  .linea { background: #64b32e; height: 4px; }
+  .cuerpo { padding: 24px; font-size: 15px; line-height: 1.6; }
+  h1 { font-size: 19px; margin: 0 0 10px; }
+  p { margin: 0 0 16px; }
+  .nota { font-size: 13px; color: #554f59; }
+  button { width: 100%; border: 0; border-radius: 8px; background: #8d0b7b; color: #fff; font: inherit; font-weight: 700; padding: 12px 18px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="tarjeta">
+    <div class="banda">
+      <img src="/marca/correo-isotipo-blanco.png" alt="">
+      <div><small>Agroveterinaria</small><strong>GROSS</strong></div>
+    </div>
+    <div class="linea"></div>
+    <div class="cuerpo">
+      <div id="pedir">
+        <h1>¿No querés recibir más novedades?</h1>
+        <p>Dejamos de mandarte recordatorios y novedades por mail. Los mails de tus pedidos y tus facturas te siguen llegando.</p>
+        <button id="boton" type="button">Darme de baja</button>
+      </div>
+      <div id="listo" hidden>
+        <h1>Listo</h1>
+        <p>No te mandamos más novedades por mail.</p>
+      </div>
+      <div id="sinClave" hidden>
+        <h1>Falta el enlace del mail</h1>
+        <p>Para darte de baja, usá el enlace «No quiero recibir más novedades» que está al pie del mail.</p>
+      </div>
+      <p id="error" class="nota" hidden>No se pudo hacer ahora. Probá de nuevo en un rato.</p>
+    </div>
+  </div>
+</main>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('t') || '';
+    var valida = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t);
+    var $ = function (id) { return document.getElementById(id); };
+    if (!valida) { $('pedir').hidden = true; $('sinClave').hidden = false; return; }
+    // La clave no queda en la barra ni en el historial.
+    history.replaceState(null, '', location.pathname);
+    $('boton').addEventListener('click', function () {
+      $('boton').disabled = true;
+      $('error').hidden = true;
+      fetch('https://ywggnhoifhtoncnxrodh.supabase.co/functions/v1/baja-novedades', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ t: t })
+      }).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        $('pedir').hidden = true;
+        $('listo').hidden = false;
+      }).catch(function () {
+        $('boton').disabled = false;
+        $('error').hidden = false;
+      });
+    });
+  })();
+</script>
+</body>
+</html>

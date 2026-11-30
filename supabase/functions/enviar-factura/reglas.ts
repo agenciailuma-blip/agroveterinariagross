@@ -257,12 +257,103 @@ ${cierre ? `<p style="margin:24px 0 0">${escapar(cierre)}</p>` : ""}`;
   return { asunto, html, texto };
 }
 
+export type TipoDeNovedad = "reposicion" | "resena";
+
+export interface DatosDeLaNovedad {
+  tipo: TipoDeNovedad;
+  /** Los productos que se le están por terminar (reposición). */
+  productos: string[];
+  /** El enlace para dejar la reseña (reseña). */
+  enlaceResena: string;
+  /** El botón a la tienda; vacío, sin botón. */
+  enlaceTienda: string;
+  /** La página de baja, con la clave del contacto. */
+  enlaceBaja: string;
+  comercio: string;
+  domicilio: string;
+  telefono: string;
+  logo: string;
+  respondible: boolean;
+}
+
+/* Sólo enlaces web: lo que viene de la configuración no puede meter otra cosa en un href. */
+function enlaceSeguro(url: string): string {
+  const u = url.trim();
+  return /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
+}
+
+/*
+  Los mails de novedades: «se te está por terminar» y «¿cómo te fue?».
+  No llevan nombre ni importes: van a quien compró y dejó su mail, y lo
+  único que cuentan es qué compró. Siempre con la baja al pie.
+*/
+export function armarMailNovedad(d: DatosDeLaNovedad): { asunto: string; html: string; texto: string } {
+  const tienda = enlaceSeguro(d.enlaceTienda);
+  const resena = enlaceSeguro(d.enlaceResena);
+  const baja = enlaceSeguro(d.enlaceBaja);
+  const productos = d.productos.map((p) => p.trim()).filter(Boolean);
+
+  let asunto: string;
+  let cuerpo: string;
+  let boton: { texto: string; url: string } | null;
+  if (d.tipo === "reposicion") {
+    asunto = productos.length === 1 ? `¿Se te está por terminar ${productos[0]}?` : "¿Se te está por terminar lo que compraste?";
+    cuerpo = productos.length === 1
+      ? "Según la última compra, ya se te debe estar por terminar. Para que no te quedes sin:"
+      : "Según la última compra, ya se te deben estar por terminar. Para que no te quedes sin:";
+    boton = tienda ? { texto: "Pedilo en la tienda", url: tienda } : null;
+  } else {
+    asunto = "¿Cómo te fue con tu compra?";
+    cuerpo = "Gracias por tu compra. Si te atendimos bien, nos ayuda mucho que lo cuentes: son dos minutos.";
+    boton = resena ? { texto: "Dejar una reseña", url: resena } : null;
+  }
+  asunto = `${asunto} · ${d.comercio}`;
+  const local = d.domicilio.trim() ? `También lo conseguís en el local, en ${d.domicilio.trim()}.` : "";
+  const cierre = d.tipo === "reposicion" ? local : "¡Gracias!";
+
+  const pie = [d.comercio, d.domicilio, d.telefono ? `Tel. ${d.telefono}` : ""].filter(Boolean).join(" · ");
+  const consulta = d.respondible ? "Si tenés alguna consulta, respondé este mail." : "";
+
+  const texto = [
+    "Hola:", "", cuerpo,
+    ...(d.tipo === "reposicion" ? ["", ...productos.map((p) => `· ${p}`)] : []),
+    ...(boton ? ["", `${boton.texto}: ${boton.url}`] : []),
+    ...(cierre ? ["", cierre] : []),
+    "", pie, ...(consulta ? [consulta] : []),
+    ...(baja ? ["", `No quiero recibir más novedades: ${baja}`] : []), "",
+  ].join("\n");
+
+  const lista = d.tipo === "reposicion" && productos.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f0f5f7;border:1px solid #d1e2e8;border-radius:10px;margin:0 0 22px">
+<tr><td style="padding:6px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${productos.map((p, i) => `<tr><td style="${F};font-size:15px;color:#1f2021;padding:10px 0;${i < productos.length - 1 ? "border-bottom:1px solid #d1e2e8" : ""}">${escapar(p)}</td></tr>`).join("\n")}
+</table>
+</td></tr></table>`
+    : "";
+
+  const htmlBoton = boton
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px"><tr>
+<td style="background:#8d0b7b;border-radius:8px"><a href="${escapar(boton.url)}" style="display:inline-block;padding:12px 22px;${F};font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">${escapar(boton.texto)}</a></td>
+</tr></table>`
+    : "";
+
+  const contenido = `<p style="margin:0 0 10px">Hola:</p>
+<p style="margin:0 0 22px">${escapar(cuerpo)}</p>
+${lista}
+${htmlBoton}
+${cierre ? `<p style="margin:0">${escapar(cierre)}</p>` : ""}`;
+
+  const html = marco(d, asunto, cuerpo, contenido, consulta, baja);
+  return { asunto, html, texto };
+}
+
 const F = "font-family:Ubuntu,'Segoe UI',Arial,Helvetica,sans-serif";
 
 type DelComercio = Pick<DatosDelMail, "comercio" | "domicilio" | "telefono" | "logo">;
 
-/* La banda magenta con la marca, la línea verde y el pie con los datos del local. */
-function marco(d: DelComercio, asunto: string, preheader: string, contenido: string, consulta: string): string {
+/* La banda magenta con la marca, la línea verde y el pie con los datos del local (y la baja, en los de novedades). */
+function marco(d: DelComercio, asunto: string, preheader: string, contenido: string, consulta: string, baja = ""): string {
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">
@@ -289,6 +380,7 @@ ${contenido}
 <td style="border-top:1px solid #d1e2e8;padding-top:16px;${F};font-size:12px;line-height:1.6;color:#554f59">
 <strong style="color:#8d0b7b">${escapar(d.comercio)}</strong><br>
 ${[d.domicilio ? escapar(d.domicilio) : "", d.telefono ? `<span style="white-space:nowrap">Tel. ${escapar(d.telefono)}</span>` : "", consulta ? escapar(consulta) : ""].filter(Boolean).join("<br>")}
+${baja ? `<div style="margin-top:12px"><a href="${escapar(baja)}" style="color:#554f59;text-decoration:underline">No quiero recibir más novedades</a></div>` : ""}
 </td></tr></table>
 </td></tr>
 </table>

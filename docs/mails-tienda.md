@@ -1,14 +1,4 @@
----
-para: el equipo de la tienda online
-tipo: propuesta de integración
----
-
-# Los mails al comprador: qué manda el sistema y qué le pasa la tienda
-
-> **Criterio de redacción:** documento para un tercero, atemporal. Sin estado del proyecto ni
-> nombres de proveedores. Cuando se acuerde, lo que define endpoints pasa a `api-tienda.md`.
-
-## La regla
+# Propuesta de integración
 
 **Todos los mails al comprador los envía el sistema de gestión**, desde la dirección del local y
 con su diseño. La tienda no envía mails: le avisa al sistema lo que pasa de su lado y el sistema
@@ -33,8 +23,7 @@ Todas las llamadas usan la misma clave y la misma dirección base que la API de 
 | Recordatorio de compra programada (por mail) | El sistema, a pedido de la tienda. WhatsApp y push siguen en la tienda |
 | Campañas (ofertas, recomendados, últimas unidades) | Siguen en la tienda, por push y WhatsApp, sin mail |
 
-Los mails del pedido ya salen solos con lo que la tienda manda hoy en `POST /pedidos`: no hace falta
-nada nuevo para ellos.
+Los mails del pedido ya salen solos con lo que la tienda manda hoy en `POST /pedidos`.
 
 ## Mails de cuenta: `POST /mails`
 
