@@ -118,6 +118,12 @@ describe('la comparación contra el período anterior', () => {
       .toBe('sin ventas los 7 previos')
   })
 
+  it('con más devoluciones que ventas antes, no inventa un porcentaje', () => {
+    const c = comparar(500, -200, 'que ayer')
+    expect(c.sentido).toBe('sin_base')
+    expect(c.texto).toBe('más devoluciones que ventas ayer')
+  })
+
   it('marca la suba con su porcentaje', () => {
     const c = comparar(150, 100, 'que ayer')
 

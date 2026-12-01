@@ -120,13 +120,17 @@ export interface Comparacion {
   que conviene decir.
 */
 export function comparar(actual: number, anterior: number, contra: string): Comparacion {
-  if (anterior === 0) {
+  // Un período con más devoluciones que ventas tampoco sirve de base: el
+  // porcentaje saldría con el signo al revés.
+  if (anterior <= 0) {
     // «que» sirve para comparar —"+50% que ayer"— y sobra para constatar:
     // "sin ventas que ayer" no es castellano.
+    const periodo = contra.replace(/^que /, '')
     return {
       sentido: 'sin_base',
       porcentaje: null,
-      texto: `sin ventas ${contra.replace(/^que /, '')}`,
+      texto:
+        anterior === 0 ? `sin ventas ${periodo}` : `más devoluciones que ventas ${periodo}`,
     }
   }
 

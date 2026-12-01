@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { todasLasFilas } from '@/lib/api/imagenes'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────

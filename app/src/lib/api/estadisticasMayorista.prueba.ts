@@ -77,6 +77,10 @@ describe('lo más vendido', () => {
       { producto_id: 'p2', vendido: 2500 },
     ])
   })
+  it('lo que sólo se devolvió en el período no aparece', () => {
+    const devuelto = { cliente_id: 'a', producto_id: 'p3', codigo: '3', nombre: 'Collar', unidades: -1, vendido: -500 }
+    expect(masVendidos([...productos, devuelto], null).map((p) => p.producto_id)).toEqual(['p1', 'p2'])
+  })
   it('sólo de los clientes del corte elegido', () => {
     expect(masVendidos(productos, ['c']).map((p) => p.producto_id)).toEqual(['p2'])
   })

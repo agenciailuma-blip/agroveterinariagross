@@ -219,6 +219,7 @@ export async function buscarComprobantes(
       .order('fecha', { ascending: true })
       .order('punto_venta', { ascending: true })
       .order('numero', { ascending: true })
+      .order('id', { ascending: true })
       .range(desde, desde + PAGINA - 1)
     if (error) throw new Error(error.message)
 

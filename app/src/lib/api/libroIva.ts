@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import type { Celda, ColumnaDeListado, Listado } from '@/lib/importacion/exportar'
 
 /*
@@ -155,23 +156,27 @@ export async function ventasParaElContador(
   desde: string,
   hasta: string,
 ): Promise<FilaLibroIva[]> {
-  const { data, error } = await supabase
-    .from('comprobante')
-    .select(
-      `fecha, numero, neto_gravado, neto_no_gravado, exento, iva_total,
-       tributos_total, total, cae, moneda, cotizacion,
-       receptor_nombre, receptor_tipo_documento_id, receptor_documento,
-       tipo:tipo_comprobante_id(id, descripcion, signo),
-       punto:punto_venta_id(numero)`,
-    )
-    .gte('fecha', desde)
-    .lte('fecha', hasta)
-    .in('estado', ['autorizado', 'contingencia', 'informado'])
-    .order('fecha')
-    .order('numero')
-
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as CrudoComprobante[]).map(comoFilaDeVenta)
+  // De a mil: un mes de Gross son miles de comprobantes.
+  const filas = await todasLasFilas<CrudoComprobante>((primera, ultima) =>
+    supabase
+      .from('comprobante')
+      .select(
+        `fecha, numero, neto_gravado, neto_no_gravado, exento, iva_total,
+         tributos_total, total, cae, moneda, cotizacion,
+         receptor_nombre, receptor_tipo_documento_id, receptor_documento,
+         tipo:tipo_comprobante_id(id, descripcion, signo),
+         punto:punto_venta_id(numero)`,
+      )
+      .gte('fecha', desde)
+      .lte('fecha', hasta)
+      .in('estado', ['autorizado', 'contingencia', 'informado'])
+      .order('fecha')
+      .order('numero')
+      // La A y la B repiten números: sin esto el salto de tanda no es fijo.
+      .order('id')
+      .range(primera, ultima),
+  )
+  return filas.map(comoFilaDeVenta)
 }
 
 // Los títulos, tal cual los trae ARCA en Mis Comprobantes Emitidos.
@@ -311,23 +316,25 @@ export async function percepcionesParaRentas(
   desde: string,
   hasta: string,
 ): Promise<FilaPercepcion[]> {
-  const { data, error } = await supabase
-    .from('comprobante_tributo')
-    .select(
-      `descripcion, base_imponible, alicuota, importe,
-       comprobante:comprobante_id!inner(
-         fecha, numero, receptor_nombre, receptor_documento, estado,
-         tipo:tipo_comprobante_id(descripcion, signo),
-         punto:punto_venta_id(numero)
-       )`,
-    )
-    .gte('comprobante.fecha', desde)
-    .lte('comprobante.fecha', hasta)
-    .in('comprobante.estado', ['autorizado', 'contingencia', 'informado'])
+  const crudas = await todasLasFilas<CrudoTributo>((primera, ultima) =>
+    supabase
+      .from('comprobante_tributo')
+      .select(
+        `descripcion, base_imponible, alicuota, importe,
+         comprobante:comprobante_id!inner(
+           fecha, numero, receptor_nombre, receptor_documento, estado,
+           tipo:tipo_comprobante_id(descripcion, signo),
+           punto:punto_venta_id(numero)
+         )`,
+      )
+      .gte('comprobante.fecha', desde)
+      .lte('comprobante.fecha', hasta)
+      .in('comprobante.estado', ['autorizado', 'contingencia', 'informado'])
+      .order('id')
+      .range(primera, ultima),
+  )
 
-  if (error) throw new Error(error.message)
-
-  const filas = ((data ?? []) as unknown as CrudoTributo[])
+  const filas = crudas
     .filter((t) => t.comprobante)
     .map(comoFilaDePercepcion)
 
@@ -489,22 +496,24 @@ export function comoFilaDeCompra(c: CrudoCompra): FilaLibroCompras {
 }
 
 export async function comprasParaElContador(desde: string, hasta: string): Promise<FilaLibroCompras[]> {
-  const { data, error } = await supabase
-    .from('compra')
-    .select(
-      `fecha, punto_venta, numero, neto_gravado, neto_no_gravado, exento, iva_total, total,
-       proveedor:proveedor_id(nombre, numero_documento),
-       tipo:tipo_comprobante_id(descripcion, clase, familia, signo),
-       compra_tributo(descripcion, importe)`,
-    )
-    .is('eliminado_en', null)
-    .gte('fecha', desde)
-    .lte('fecha', hasta)
-    .order('fecha')
-    .order('numero')
-
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as CrudoCompra[]).map(comoFilaDeCompra)
+  const filas = await todasLasFilas<CrudoCompra>((primera, ultima) =>
+    supabase
+      .from('compra')
+      .select(
+        `fecha, punto_venta, numero, neto_gravado, neto_no_gravado, exento, iva_total, total,
+         proveedor:proveedor_id(nombre, numero_documento),
+         tipo:tipo_comprobante_id(descripcion, clase, familia, signo),
+         compra_tributo(descripcion, importe)`,
+      )
+      .is('eliminado_en', null)
+      .gte('fecha', desde)
+      .lte('fecha', hasta)
+      .order('fecha')
+      .order('numero')
+      .order('id')
+      .range(primera, ultima),
+  )
+  return filas.map(comoFilaDeCompra)
 }
 
 // Los títulos, tal cual vienen en la planilla del contador.

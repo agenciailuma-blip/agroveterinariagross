@@ -230,5 +230,9 @@ export function masVendidos(productos: ProductoVendido[], clientes: string[] | n
     s.vendido += p.vendido
     suma.set(p.producto_id, s)
   }
-  return [...suma.values()].sort((a, b) => b.vendido - a.vendido || b.unidades - a.unidades).slice(0, cuantos)
+  // Lo que sólo se devolvió en el período no es «vendido».
+  return [...suma.values()]
+    .filter((s) => s.vendido > 0)
+    .sort((a, b) => b.vendido - a.vendido || b.unidades - a.unidades)
+    .slice(0, cuantos)
 }

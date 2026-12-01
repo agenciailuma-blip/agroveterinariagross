@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -178,23 +179,6 @@ export function emparejarArchivos(nombres: string[], productos: ProductoParaFoto
     const clave = exacto ? sinExtension.trim() : claveDelArchivo(archivo)
     return { archivo, clave, producto: exacto ?? porCodigo.get(normalizar(clave)) ?? null }
   })
-}
-
-/*
-  Todas las filas, de a mil: el servidor nunca entrega más de mil por
-  pedido, y con el catálogo real (2.281 productos) una consulta sola
-  dejaba afuera más de la mitad sin avisar.
-*/
-export async function todasLasFilas<T>(
-  pedir: (desde: number, hasta: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
-): Promise<T[]> {
-  const filas: T[] = []
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await pedir(desde, desde + 999)
-    if (error) throw new Error(error.message)
-    filas.push(...((data ?? []) as T[]))
-    if (!data || data.length < 1000) return filas
-  }
 }
 
 export async function productosParaFotos(): Promise<ProductoParaFotos[]> {
