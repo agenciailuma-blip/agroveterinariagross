@@ -120,6 +120,17 @@ export function Dialogos() {
   return <Ventana key={actual.turno} pendiente={actual} />
 }
 
+/*
+  Las que, con una pregunta `soloConBoton` abierta, harían algo atrás:
+  cambiar de venta o de pantalla, repetir la pregunta o abrir otra ventana.
+*/
+const TECLAS_QUIETAS = ['F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F11']
+
+function TeclaQuieta({ tecla }: { tecla: string }) {
+  useAtajo(tecla, () => {})
+  return null
+}
+
 function Ventana({ pendiente }: { pendiente: Pendiente }) {
   const { pedido } = pendiente
   const esPedido = pedido.clase !== 'confirmar'
@@ -162,8 +173,6 @@ function Ventana({ pendiente }: { pendiente: Pendiente }) {
   useAtajo('F10', () => {
     if (puedeAceptar && !soloConBoton) cerrar(true)
   })
-  // Y con F9, que en el mostrador volvería a abrir la misma pregunta.
-  useAtajo('F9', () => {}, soloConBoton)
 
   return (
     <div
@@ -255,6 +264,8 @@ function Ventana({ pendiente }: { pendiente: Pendiente }) {
             )}
           </div>
         )}
+
+        {soloConBoton && TECLAS_QUIETAS.map((t) => <TeclaQuieta key={t} tecla={t} />)}
 
         {soloConBoton && (
           <p className="mt-3 text-xs text-piedra-500">

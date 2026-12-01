@@ -78,7 +78,8 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
    descargas para el contador.
 4. ✅ **Aviso en el mostrador, programado el 01/12 con OK** (en la 0.28.1): antes de cobrar, enviar a
    caja, presupuestar o sacar la proforma, pregunta si algún renglón tiene 500 o más (unidades,
-   kilos o litros) o supera $2.000.000. Ni Enter ni F10 la aceptan. No cubre las correcciones de
-   cantidad en la caja ni los pedidos mayoristas.
+   kilos o litros) o supera $2.000.000. Ni Enter ni F10 la aceptan. También al corregir en la caja
+   («+», «−» y agregar un producto), cuando el cambio vuelve alto al renglón. No cubre los pedidos
+   mayoristas.
 5. A decidir (recomendación): lo más vendido ordenado por importe; una fila «Tienda online» en Por
    vendedor; pedir DNI antes de cobrar desde $10.000.000.

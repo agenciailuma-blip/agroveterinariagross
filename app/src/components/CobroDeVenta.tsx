@@ -7,7 +7,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSync } from '@/lib/local/SyncProvider'
 import { useAuth } from '@/auth/AuthProvider'
 import DescuentoEnCaja from '@/components/DescuentoEnCaja'
-import { pedirNumero } from '@/components/Dialogo'
+import { confirmar, pedirNumero } from '@/components/Dialogo'
+import { preguntaPorCambio } from '@/lib/cantidadesAltas'
 import {
   ajustarTotal,
   aplicarLista,
@@ -280,6 +281,24 @@ export default function CobroDeVenta({
     onError: (e) =>
       setErrorEdicion(e instanceof Error ? e.message : 'No se pudo corregir la venta.'),
   })
+
+  // La venta que está a la vista, para saber si cambió mientras se preguntaba.
+  const aLaVista = useRef(seleccionada)
+  useEffect(() => {
+    aLaVista.current = seleccionada
+    // Si la pantalla se cierra (venció el PIN), tampoco se aplica.
+    return () => {
+      aLaVista.current = null
+    }
+  }, [seleccionada])
+
+  /** Antes de corregir: si el renglón queda fuera de lo común, se pregunta. */
+  async function cambioRevisado(...[antes, despues]: Parameters<typeof preguntaPorCambio>) {
+    const pregunta = preguntaPorCambio(antes, despues)
+    if (!pregunta) return true
+    const preguntada = aLaVista.current
+    return (await confirmar(pregunta)) && aLaVista.current === preguntada
+  }
 
   /** Las líneas de ahora, con un cambio aplicado encima. */
   function lineasCon(cambio: (l: VentaCompleta['venta_linea'][number]) => LineaDeseada | null) {
@@ -864,8 +883,10 @@ export default function CobroDeVenta({
           puedeEditar={tienePermiso('ventas.editar_en_caja')}
           editando={editar.isPending}
           errorEdicion={errorEdicion}
-          onCantidad={(lineaId, cantidad) => {
+          onCantidad={async (lineaId, cantidad) => {
             if (cantidad < 1) return
+            const linea = venta.data?.venta_linea.find((l) => l.id === lineaId)
+            if (linea && !(await cambioRevisado(linea, { ...linea, cantidad }))) return
             editar.mutate(
               lineasCon((l) => ({
                 venta_linea_id: l.id,
@@ -904,6 +925,13 @@ export default function CobroDeVenta({
               }
               precio = Math.round(escrito * 100) / 100
             }
+            const nuevo = {
+              descripcion: p.nombre_interno,
+              cantidad: 1,
+              precio_unitario: precio ?? p.precio_venta,
+              unidad_medida: p.unidad_medida,
+            }
+            if (!(await cambioRevisado(null, nuevo))) return
             editar.mutate([
               ...lineasCon((l) => ({
                 venta_linea_id: l.id,

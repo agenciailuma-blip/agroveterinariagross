@@ -14,7 +14,8 @@ interface Renglon {
   descripcion: string
   cantidad: number
   precio_unitario: number
-  unidad_medida: string
+  /** La caja no la trae en los renglones ya cargados. */
+  unidad_medida?: string
 }
 
 // 500 gramos o mililitros es medio kilo: ahí sólo se mira el importe.
@@ -24,7 +25,7 @@ const UNIDADES_CHICAS = ['gramo', 'ml']
 export function renglonesParaRevisar<T extends Renglon>(lineas: T[]): T[] {
   return lineas.filter(
     (l) =>
-      (l.cantidad >= CANTIDAD_A_REVISAR && !UNIDADES_CHICAS.includes(l.unidad_medida)) ||
+      (l.cantidad >= CANTIDAD_A_REVISAR && !UNIDADES_CHICAS.includes(l.unidad_medida ?? '')) ||
       l.cantidad * l.precio_unitario > IMPORTE_A_REVISAR,
   )
 }
@@ -33,6 +34,7 @@ export function renglonesParaRevisar<T extends Renglon>(lineas: T[]): T[] {
 const formatoCantidad = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 })
 
 function cantidadConUnidad(l: Renglon) {
+  if (!l.unidad_medida) return formatoCantidad.format(l.cantidad)
   const unidad =
     l.unidad_medida === 'unidad' ? (l.cantidad === 1 ? 'unidad' : 'unidades') : l.unidad_medida
   return `${formatoCantidad.format(l.cantidad)} ${unidad}`
@@ -63,4 +65,15 @@ export function preguntaPorCantidades(lineas: Renglon[]) {
     // Ni Enter ni F10: se confirma tocando el botón, no de reflejo.
     soloConBoton: true,
   }
+}
+
+/*
+  La caja, al corregir una venta: se pregunta sólo cuando el cambio es el
+  que vuelve alto al renglón (`antes` es `null` si se agrega). Preguntar
+  en cada toque de «+» sobre uno que ya lo era enseñaría a decir que sí.
+*/
+export function preguntaPorCambio(antes: Renglon | null, despues: Renglon) {
+  if (antes && renglonesParaRevisar([antes]).length) return null
+  const pregunta = preguntaPorCantidades([despues])
+  return pregunta && { ...pregunta, cancelar: 'No cambiar' }
 }

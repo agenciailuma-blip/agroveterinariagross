@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { preguntaPorCantidades, renglonesParaRevisar } from './cantidadesAltas'
+import {
+  preguntaPorCambio,
+  preguntaPorCantidades,
+  renglonesParaRevisar,
+} from './cantidadesAltas'
 
 const renglon = (
   cantidad: number,
@@ -66,5 +70,34 @@ describe('la pregunta', () => {
     expect(p.detalle).toContain('Producto 3')
     expect(p.detalle).not.toContain('Producto 4')
     expect(p.detalle).toContain('Y 2 renglones más.')
+  })
+})
+
+describe('al corregir en la caja', () => {
+  const sin = (cantidad: number, precio_unitario: number) => ({
+    descripcion: 'Alimento',
+    cantidad,
+    precio_unitario,
+  })
+
+  it('pregunta cuando el «+» lleva el renglón a 500, sin unidad que mostrar', () => {
+    const p = preguntaPorCambio(sin(499, 10), sin(500, 10))!
+    expect(p.detalle).toContain('500 × ')
+    expect(p.cancelar).toBe('No cambiar')
+    expect(p.soloConBoton).toBe(true)
+  })
+
+  it('no vuelve a preguntar por uno que ya era alto', () => {
+    expect(preguntaPorCambio(sin(500, 10), sin(501, 10))).toBeNull()
+    expect(preguntaPorCambio(sin(501, 10), sin(500, 10))).toBeNull()
+  })
+
+  it('pregunta cuando el cambio pasa el importe', () => {
+    expect(preguntaPorCambio(sin(1, 1_500_000), sin(2, 1_500_000))).not.toBeNull()
+  })
+
+  it('pregunta al agregar un producto caro, y no uno común', () => {
+    expect(preguntaPorCambio(null, sin(1, 2_500_000))).not.toBeNull()
+    expect(preguntaPorCambio(null, sin(1, 9800))).toBeNull()
   })
 })
