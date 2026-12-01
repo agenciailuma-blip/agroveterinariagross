@@ -1,7 +1,7 @@
 ---
 tags: [spec]
 fecha: 2026-12-01
-estado: espera OK
+estado: programado (0.28.4); falta aplicar la base y publicar
 ---
 
 # Descartar una venta de la cola de caja

@@ -567,6 +567,20 @@ async function asegurarVentaLocal(ventaId: string): Promise<void> {
   if (lineas.data?.length) await db.venta_linea.bulkPut(lineas.data as never)
 }
 
+/*
+  Con conexión, antes de cobrar se mira cómo está la venta en el servidor:
+  la copia local tarda hasta un minuto en enterarse de que otra caja la
+  descartó, y cobrarla igual deja la plata registrada contra una venta
+  que ya no la acepta. Si no se puede preguntar, se sigue como siempre.
+*/
+async function ventaNoDescartada(ventaId: string): Promise<void> {
+  if (!navigator.onLine) return
+  const { data } = await supabase.from('venta').select('estado').eq('id', ventaId).maybeSingle()
+  if (data?.estado === 'anulada') {
+    throw new Error('Esta venta se descartó desde otra caja: ya no se puede cobrar.')
+  }
+}
+
 export async function cobrar(
   ventaId: string,
   cajaId: string,
@@ -574,6 +588,7 @@ export async function cobrar(
   pagos: PagoNuevo[],
   vencidoAutorizadoPor: string | null = null,
 ): Promise<{ subida: boolean }> {
+  await ventaNoDescartada(ventaId)
   await asegurarVentaLocal(ventaId)
   await cobrarLocal({ ventaId, cajaId, cajeroId, pagos, vencidoAutorizadoPor })
 
@@ -590,6 +605,19 @@ export async function cobrar(
   // subido perfecto, o al revés.
   const quedanPendientes = await db.outbox.where('lote').equals(ventaId).count()
   return { subida: quedanPendientes === 0 }
+}
+
+/*
+  Saca de la cola una venta que no se va a cobrar. La base verifica el
+  permiso y que siga esperando: una que otra caja cobró un instante antes
+  no se toca. Necesita conexión.
+*/
+export async function descartarVentaEnCaja(ventaId: string, motivo: string) {
+  const { error } = await supabase.rpc('descartar_venta_en_caja', {
+    p_venta_id: ventaId,
+    p_motivo: motivo,
+  })
+  if (error) throw new Error(error.message)
 }
 
 export async function anular(ventaId: string, motivo: string) {

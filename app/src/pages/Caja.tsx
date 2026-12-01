@@ -19,6 +19,8 @@ export default function Caja() {
   const [seleccionada, setSeleccionada] = useState<string | null>(null)
   const [cerrando, setCerrando] = useState(false)
   const [conMovimientos, setConMovimientos] = useState(false)
+  // Lo que pasó con la última venta descartada: tiene que quedar a la vista.
+  const [aviso, setAviso] = useState<string | null>(null)
   const caja = useQuery({
     queryKey: ['caja'],
     queryFn: () => cajaAbierta(),
@@ -97,6 +99,12 @@ export default function Caja() {
             </button>
           </p>
         </div>
+
+        {aviso && (
+          <p role="status" className="rounded-xl bg-verde-50 px-4 py-2.5 text-sm text-verde-700 ring-1 ring-verde-200">
+            {aviso}
+          </p>
+        )}
 
         <div className="flex-1 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-borde">
           <div className="border-b border-borde px-4 py-2.5">
@@ -189,6 +197,11 @@ export default function Caja() {
           }
           onTerminada={() => setSeleccionada(null)}
           onCancelar={() => setSeleccionada(null)}
+          onDescartada={({ id, codigo }) => {
+            setSeleccionada((actual) => (actual === id ? null : actual))
+            setAviso(`Venta ${codigo} descartada: ya no espera en la caja.`)
+            setTimeout(() => setAviso(null), 8000)
+          }}
         />
       </div>
 

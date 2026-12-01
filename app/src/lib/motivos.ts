@@ -21,6 +21,13 @@
   `configuracion` — hoy sería adelantarse.
   ─────────────────────────────────────────────────────────────
 */
+/** Por qué se saca una venta de la cola de la caja sin cobrarla. */
+export const MOTIVOS_DE_DESCARTE = [
+  'Se rehízo la venta',
+  'El cliente no la llevó',
+  'Cargada por error',
+] as const
+
 export const MOTIVOS_DE_PRECIO = [
   'Descuento por cantidad',
   'Vencimiento próximo',

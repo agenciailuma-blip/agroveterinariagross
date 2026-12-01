@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSync } from '@/lib/local/SyncProvider'
 import { useAuth } from '@/auth/AuthProvider'
 import DescuentoEnCaja from '@/components/DescuentoEnCaja'
-import { confirmar, pedirNumero } from '@/components/Dialogo'
+import { confirmar, pedirNumero, pedirTexto } from '@/components/Dialogo'
+import { MOTIVOS_DE_DESCARTE } from '@/lib/motivos'
+import { enCastellano } from '@/lib/errores'
 import { preguntaPorCambio } from '@/lib/cantidadesAltas'
 import { avisoEnElCobro, faltaElComprador } from '@/lib/compradorIdentificado'
 import {
@@ -15,6 +17,7 @@ import {
   aplicarLista,
   autorizarVencidoEnCaja,
   cobrar,
+  descartarVentaEnCaja,
   deudaVencida,
   editarVentaEnCaja,
   obtenerVentaCompleta,
@@ -84,6 +87,7 @@ export default function CobroDeVenta({
   sinVenta,
   onTerminada,
   onCancelar,
+  onDescartada,
 }: {
   ventaId: string | null
   cajaId: string
@@ -95,6 +99,8 @@ export default function CobroDeVenta({
   onTerminada: () => void
   /** Se dejó sin cobrar. */
   onCancelar: () => void
+  /** Sólo la Caja lo pasa: con esto la venta se puede sacar de la cola. */
+  onDescartada?: (venta: { id: string; codigo: string }) => void
 }) {
   const { tienePermiso } = useAuth()
   const { enLinea } = useSync()
@@ -292,6 +298,63 @@ export default function CobroDeVenta({
       aLaVista.current = null
     }
   }, [seleccionada])
+
+  /*
+    Sacar de la cola una venta que no se va a cobrar. Se pide el motivo y
+    se confirma sólo con el botón: es la forma de no cobrar dos veces una
+    que se rehízo. La base verifica el permiso y que siga esperando.
+  */
+  const descartar = useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string; codigo: string }) =>
+      descartarVentaEnCaja(id, motivo),
+    onSuccess: (_, { id, codigo }) => {
+      qc.invalidateQueries({ queryKey: ['cola-caja'] })
+      qc.invalidateQueries({ queryKey: ['venta', id] })
+      setError(null)
+      onDescartada?.({ id, codigo })
+    },
+    onError: (e, { id }) => {
+      // Si otra caja la cobró un instante antes, que se vea cómo está de verdad.
+      qc.invalidateQueries({ queryKey: ['cola-caja'] })
+      qc.invalidateQueries({ queryKey: ['venta', id] })
+      setError(enCastellano(e, 'No se pudo descartar la venta.'))
+    },
+  })
+
+  async function descartarLaVenta() {
+    const v = venta.data
+    if (!v) return
+    // La venta a la vista, antes de preguntar nada: si se cambia de venta, no se toca otra.
+    const visible = aLaVista.current
+    const motivo = await pedirTexto({
+      titulo: `Descartar la venta ${v.codigo}`,
+      detalle: `${v.cliente?.nombre ?? ''} · ${moneda.format(v.total)}`,
+      etiqueta: 'Motivo',
+      opciones: MOTIVOS_DE_DESCARTE,
+      permiteOtro: true,
+      minimo: 3,
+      aceptar: 'Seguir',
+    })
+    if (!motivo || aLaVista.current !== visible) return
+    const sigue = await confirmar({
+      titulo: `¿Descartar la venta ${v.codigo}?`,
+      detalle: `${v.cliente?.nombre ?? ''} · ${moneda.format(v.total)}
+Motivo: ${motivo}
+
+Queda anulada, no se borra. Si otra computadora la cobró sin conexión, ese cobro va a llegar rechazado.`,
+      aceptar: 'Descartar',
+      cancelar: 'No descartar',
+      peligro: true,
+      soloConBoton: true,
+    })
+    // Si mientras tanto se cambió de venta, no se toca otra.
+    if (!sigue || aLaVista.current !== visible) return
+    descartar.mutate({
+      id: v.id,
+      codigo: v.codigo,
+      motivo: `${motivo} (descartada en la caja por ${operador.nombre})`,
+    })
+  }
 
   /** Antes de corregir: si el renglón queda fuera de lo común, se pregunta. */
   async function cambioRevisado(...[antes, despues]: Parameters<typeof preguntaPorCambio>) {
@@ -950,6 +1013,13 @@ export default function CobroDeVenta({
             limpiar()
             onCancelar()
           }}
+          onDescartar={
+            // Un pedido de la tienda se cancela desde Pedidos web; la base también lo rechaza.
+            onDescartada && enLinea && tienePermiso('ventas.anular') && !venta.data.codigo.startsWith('WEB-')
+              ? () => void descartarLaVenta()
+              : undefined
+          }
+          descartando={descartar.isPending}
         />
       ) : venta.error ? (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
@@ -996,6 +1066,8 @@ function PanelCobro({
   onAjustar,
   onCobrar,
   onCancelar,
+  onDescartar,
+  descartando,
 }: {
   venta: VentaCompleta
   medios: MedioPago[]
@@ -1035,6 +1107,8 @@ function PanelCobro({
   onAjustar: (nuevoTotal: number, motivo: string) => void
   onCobrar: () => void
   onCancelar: () => void
+  onDescartar?: () => void
+  descartando: boolean
 }) {
   const botonCobrar = useBotonConAtajo('F10')
   const [agregando, setAgregando] = useState(false)
@@ -1728,6 +1802,16 @@ function PanelCobro({
             Volver
           </button>
         </div>
+
+        {onDescartar && (
+          <button
+            onClick={onDescartar}
+            disabled={descartando || cobrando}
+            className="mt-3 text-xs text-piedra-500 hover:text-red-600 hover:underline disabled:opacity-40"
+          >
+            {descartando ? 'Descartando…' : 'Descartar venta'}
+          </button>
+        )}
       </div>
     </div>
   )
