@@ -112,6 +112,9 @@ export interface VentaCompletaLocal {
   cliente: {
     id: string
     nombre: string
+    numero_documento: string | null
+    tipo_documento_id: number | null
+    codigo: string | null
     condicion_iva_id: number
     cuenta_corriente: boolean
     limite_credito: number | null
@@ -157,6 +160,9 @@ export async function obtenerVentaLocal(id: string): Promise<VentaCompletaLocal 
       ? {
           id: cliente.id,
           nombre: cliente.nombre,
+          numero_documento: cliente.numero_documento,
+          tipo_documento_id: cliente.tipo_documento_id ?? null,
+          codigo: cliente.codigo,
           condicion_iva_id: cliente.condicion_iva_id,
           cuenta_corriente: cliente.cuenta_corriente,
           limite_credito: cliente.limite_credito,

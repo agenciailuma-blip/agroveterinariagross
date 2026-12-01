@@ -47,6 +47,7 @@ export interface ClienteVenta {
   codigo: string | null
   nombre: string
   numero_documento: string | null
+  tipo_documento_id: number | null
   condicion_iva_id: number
   descuento_porcentaje: number
   cuenta_corriente: boolean
@@ -262,7 +263,7 @@ export async function buscarClientes(texto: string): Promise<ClienteVenta[]> {
   let q = supabase
     .from('cliente')
     .select(
-      'id, codigo, nombre, numero_documento, condicion_iva_id, descuento_porcentaje, cuenta_corriente, precio_a_convenir, limite_credito',
+      'id, codigo, nombre, numero_documento, tipo_documento_id, condicion_iva_id, descuento_porcentaje, cuenta_corriente, precio_a_convenir, limite_credito',
     )
     .eq('activo', true)
     .is('eliminado_en', null)
@@ -285,7 +286,7 @@ export async function clienteConsumidorFinal(): Promise<ClienteVenta | null> {
   const { data } = await supabase
     .from('cliente')
     .select(
-      'id, codigo, nombre, numero_documento, condicion_iva_id, descuento_porcentaje, cuenta_corriente, precio_a_convenir, limite_credito',
+      'id, codigo, nombre, numero_documento, tipo_documento_id, condicion_iva_id, descuento_porcentaje, cuenta_corriente, precio_a_convenir, limite_credito',
     )
     .eq('codigo', 'CF')
     .maybeSingle<ClienteVenta>()

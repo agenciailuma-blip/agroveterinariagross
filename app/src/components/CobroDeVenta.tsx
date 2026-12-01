@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import DescuentoEnCaja from '@/components/DescuentoEnCaja'
 import { confirmar, pedirNumero } from '@/components/Dialogo'
 import { preguntaPorCambio } from '@/lib/cantidadesAltas'
+import { avisoEnElCobro, faltaElComprador } from '@/lib/compradorIdentificado'
 import {
   ajustarTotal,
   aplicarLista,
@@ -1163,6 +1164,9 @@ function PanelCobro({
   )
   const debeVencido = !!venta.cliente?.cuenta_corriente && (vencido?.monto ?? 0) > 0
   const frenadoPorVencido = debeVencido && vaACuentaCorriente && !autorizoVencido
+  // Facturar un importe grande sin comprador: ARCA lo rechaza con la venta ya cobrada.
+  const sinComprador =
+    documentacion === 'fiscal' && faltaElComprador(venta.total + percepcion, venta.cliente)
 
   const excede =
     esCuentaCorriente &&
@@ -1671,6 +1675,12 @@ function PanelCobro({
           </div>
         )}
 
+        {sinComprador && (
+          <p role="alert" className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200">
+            {avisoEnElCobro(venta.cliente!, ofreceProforma && enLinea)}
+          </p>
+        )}
+
         <div className="mt-4 flex gap-2">
           <button
             ref={botonCobrar}
@@ -1678,7 +1688,7 @@ function PanelCobro({
             disabled={
               !medio || Math.abs(diferencia) > 0.009 || cobrando || aplicando || calculandoPercepcion ||
               (documentacion === 'a_facturar' && !esCuentaCorriente) || chequeIncompleto || frenadoPorVencido ||
-              !!faltaFiado ||
+              !!faltaFiado || sinComprador ||
               (documentacion === 'a_convenir' && (!enLinea || !esCuentaCorriente || lineaAMano))
             }
             title={

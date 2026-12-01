@@ -84,4 +84,5 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
 5. Errores 5 y 6, **programados el 01/12 con OK** (0.28.2, migración `20261201150000`,
    **aplicada el 01/12**, prueba en verde y función igual al archivo; falta publicar): lo más vendido ordenado por importe y con la unidad; fila «Tienda online» en Por
    vendedor.
-6. A decidir (recomendación): pedir DNI antes de cobrar desde $10.000.000.
+6. DNI antes de cobrar desde $10.000.000, **programado el 01/12 con OK** (0.28.3):
+   [[2026-12-01 DNI del comprador desde 10 millones]].

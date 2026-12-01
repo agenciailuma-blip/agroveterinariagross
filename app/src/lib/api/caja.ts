@@ -80,6 +80,10 @@ export interface VentaCompleta {
   cliente: {
     id: string
     nombre: string
+    /** Desde cierto importe, sin documento no se factura (lib/compradorIdentificado). */
+    numero_documento: string | null
+    tipo_documento_id: number | null
+    codigo: string | null
     condicion_iva_id: number
     cuenta_corriente: boolean
     /** Marcado «Precio a convenir»: en la caja sale sólo con proforma a convenir. */
@@ -249,7 +253,7 @@ export async function obtenerVentaCompleta(id: string): Promise<VentaCompleta> {
       .from('venta')
       .select(
         `id, codigo, estado, total, descuento_total, lista_precio_id, recargo_porcentaje, medio_pago_previsto_id, cuotas_previstas, observaciones, documentacion,
-         cliente:cliente_id(id, nombre, condicion_iva_id, cuenta_corriente, precio_a_convenir, limite_credito),
+         cliente:cliente_id(id, codigo, nombre, numero_documento, tipo_documento_id, condicion_iva_id, cuenta_corriente, precio_a_convenir, limite_credito),
          vendedor:vendedor_id(id, nombre),
          venta_linea(id, orden, producto_id, codigo_producto, descripcion, cantidad,
                      precio_original, precio_acordado, precio_unitario, motivo_modificacion, concepto)`,

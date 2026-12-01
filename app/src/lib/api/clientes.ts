@@ -261,13 +261,14 @@ export async function clientesConCuit(): Promise<ClienteConCuit[]> {
 }
 
 const CAMPOS_PARA_VENDER =
-  'id, codigo, nombre, numero_documento, condicion_iva_id, descuento_porcentaje, cuenta_corriente, limite_credito'
+  'id, codigo, nombre, numero_documento, tipo_documento_id, condicion_iva_id, descuento_porcentaje, cuenta_corriente, limite_credito'
 
 export interface ClienteParaVender {
   id: string
   codigo: string | null
   nombre: string
   numero_documento: string | null
+  tipo_documento_id: number | null
   condicion_iva_id: number
   descuento_porcentaje: number
   cuenta_corriente: boolean

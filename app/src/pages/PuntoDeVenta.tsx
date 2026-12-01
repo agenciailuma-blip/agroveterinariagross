@@ -47,6 +47,7 @@ import { moneda, numero } from '@/lib/tipos'
 import { confirmar, pedirNumero, pedirTexto } from '@/components/Dialogo'
 import { MOTIVOS_DE_PRECIO } from '@/lib/motivos'
 import { preguntaPorCantidades, renglonesParaRevisar } from '@/lib/cantidadesAltas'
+import { faltaElComprador, preguntaPorElComprador } from '@/lib/compradorIdentificado'
 import LineaLibre from '@/components/LineaLibre'
 import VistaPreviaProducto from '@/components/VistaPreviaProducto'
 import type { DatosLineaLibre } from '@/components/LineaLibre'
@@ -648,6 +649,24 @@ export default function PuntoDeVenta() {
       // El cursor queda en la cantidad a corregir, con lo escrito marcado.
       const id = renglonesParaRevisar(lineas)[0].id
       setTimeout(() => document.querySelector<HTMLInputElement>(`[data-renglon="${id}"]`)?.focus())
+    }
+    return sigue
+  }
+
+  /*
+    Antes de cobrar o mandar a la caja un importe grande sin comprador: es
+    acá donde se puede elegir. Seguir sin factura se puede; facturar así,
+    no (lo frena el cobro).
+  */
+  async function compradorRevisado() {
+    // Sin medio elegido todavía, el mayor de los dos: en el cobro ya no
+    // se puede cambiar de comprador.
+    const total = medio ? totales.elegido : Math.max(totales.contado, totales.conTarjeta)
+    if (!faltaElComprador(total, cliente)) return true
+    const sigue = await confirmar(preguntaPorElComprador)
+    if (!sigue) {
+      setBuscandoCliente(true)
+      setTimeout(() => document.getElementById('buscador-de-cliente')?.focus())
     }
     return sigue
   }
@@ -1617,7 +1636,7 @@ export default function PuntoDeVenta() {
         {puedeCobrar && (
           <button
             onClick={async () => {
-              if (await cantidadesRevisadas()) cobrarAca.mutate()
+              if ((await cantidadesRevisadas()) && (await compradorRevisado())) cobrarAca.mutate()
             }}
             ref={aConvenir ? undefined : botonEnviar}
             disabled={!lineas.length || !cliente || cobrarAca.isPending || enviar.isPending || presupuestar.isPending}
@@ -1650,7 +1669,7 @@ export default function PuntoDeVenta() {
               operación más frecuente del mostrador para resolver un
               caso que no siempre existe.
             */
-            if (!(await cantidadesRevisadas())) return
+            if (!(await cantidadesRevisadas()) || !(await compradorRevisado())) return
             const nombre = await pedirTexto({
               titulo: '¿Cómo lo llamamos en la caja?',
               detalle: `${totales.unidades} ${totales.unidades === 1 ? 'unidad' : 'unidades'} · ${moneda.format(totales.elegido)}
