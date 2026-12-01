@@ -68,7 +68,10 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
    comprobante `anulado`, probado antes en transacción deshecha y con la caja abierta. Verificado:
    el stock del 362 volvió a −22, los 7 días dan $29.773.487,52, no quedan comprobantes pendientes
    y la factura B siguió numerando (55759).
-2. Con OK: anular los pedidos web de prueba confirmados.
+2. ✅ **Hecho el 01/12 con OK:** anulados WEB-000001, 000009 y 000010 (`pedido_web_cancelar`, probado
+   antes en transacción deshecha): stock devuelto, sin mails ni comprobantes. Quedaron tres
+   reintegros pendientes ($741.000) hasta que la tienda confirme que no hay plata que devolver o
+   que la devolvió. Noviembre queda en $28.297.637,49.
 3. Arreglos 1 a 4, **programados el 01/12** (versión 0.28.1): `todasLasFilas` en las tres descargas
    de `libroIva.ts` y la migración `20261201120000`, **aplicada el 01/12 con OK** tras pasar su
    prueba en la misma transacción (permisos sin cambios, sin datos de prueba). *Facturas emitidas* ya paginaba: el corte era sólo en las
