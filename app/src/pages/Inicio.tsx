@@ -3,7 +3,12 @@ import { Navigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/auth/AuthProvider'
 import { Pendientes } from '@/components/Pendientes'
-import { obtenerMetricasDeVenta, resumenDeVentas, tituloDeVentas } from '@/lib/api/metricas'
+import {
+  cantidadVendida,
+  obtenerMetricasDeVenta,
+  resumenDeVentas,
+  tituloDeVentas,
+} from '@/lib/api/metricas'
 import { moneda, numero } from '@/lib/tipos'
 
 interface Frescura {
@@ -152,7 +157,7 @@ function Ventas() {
                   >
                     <span className="min-w-0 truncate text-sm text-piedra-700">{p.descripcion}</span>
                     <span className="shrink-0 text-xs tabular-nums text-piedra-500">
-                      {numero.format(p.cantidad)} unid. · {moneda.format(p.importe)}
+                      {cantidadVendida(p)} · {moneda.format(p.importe)}
                     </span>
                   </li>
                 ))}

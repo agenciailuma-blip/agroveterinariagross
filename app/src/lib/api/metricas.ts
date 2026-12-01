@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { moneda } from '@/lib/tipos'
+import { moneda, numero } from '@/lib/tipos'
 
 /*
   Los números de venta de la pantalla de Inicio.
@@ -21,8 +21,20 @@ export interface Periodo {
 export interface MasVendido {
   codigo: string
   descripcion: string
+  /** La unidad del producto. Vacía en un renglón a mano o sin permiso para verlo. */
+  unidad?: string | null
   cantidad: number
   importe: number
+}
+
+/** «12 kg», «5 unid.»; sin saber la unidad, la cantidad sola. */
+export function cantidadVendida(p: Pick<MasVendido, 'cantidad' | 'unidad'>): string {
+  const cuanto = numero.format(p.cantidad)
+  if (!p.unidad) return cuanto
+  if (p.unidad === 'unidad') return `${cuanto} unid.`
+  // «kg» y «ml» son abreviaturas; las demás llevan plural.
+  const plural = p.cantidad !== 1 && !['kg', 'ml'].includes(p.unidad)
+  return `${cuanto} ${p.unidad}${plural ? 's' : ''}`
 }
 
 export interface VentasPorVendedor {

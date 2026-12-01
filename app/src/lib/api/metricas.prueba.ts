@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cantidadVendida,
   comparar,
   resumenDeVentas,
   tituloDeVentas,
@@ -218,5 +219,22 @@ describe('las tarjetas comparadas', () => {
 
     expect(semana.importe).toContain('1.213.599,99')
     expect(semana.detalle).toBe('14 ventas cobradas')
+  })
+})
+
+describe('la cantidad de lo más vendido', () => {
+  it('dice la unidad del producto', () => {
+    expect(cantidadVendida({ cantidad: 12.5, unidad: 'kg' })).toBe('12,5 kg')
+    expect(cantidadVendida({ cantidad: 5, unidad: 'unidad' })).toBe('5 unid.')
+    expect(cantidadVendida({ cantidad: 1, unidad: 'litro' })).toBe('1 litro')
+    expect(cantidadVendida({ cantidad: 3, unidad: 'litro' })).toBe('3 litros')
+    expect(cantidadVendida({ cantidad: 3, unidad: 'bolsa' })).toBe('3 bolsas')
+    expect(cantidadVendida({ cantidad: 2, unidad: 'caja' })).toBe('2 cajas')
+    expect(cantidadVendida({ cantidad: 250, unidad: 'ml' })).toBe('250 ml')
+  })
+
+  it('sin unidad, la cantidad sola: no inventa «unidades»', () => {
+    expect(cantidadVendida({ cantidad: 7, unidad: null })).toBe('7')
+    expect(cantidadVendida({ cantidad: 7 })).toBe('7')
   })
 })

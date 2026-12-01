@@ -81,5 +81,7 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
    kilos o litros) o supera $2.000.000. Ni Enter ni F10 la aceptan. También al corregir en la caja
    («+», «−» y agregar un producto), cuando el cambio vuelve alto al renglón. No cubre los pedidos
    mayoristas.
-5. A decidir (recomendación): lo más vendido ordenado por importe; una fila «Tienda online» en Por
-   vendedor; pedir DNI antes de cobrar desde $10.000.000.
+5. Errores 5 y 6, **programados el 01/12 con OK** (0.28.2, migración `20261201150000`, falta
+   aplicarla): lo más vendido ordenado por importe y con la unidad; fila «Tienda online» en Por
+   vendedor.
+6. A decidir (recomendación): pedir DNI antes de cobrar desde $10.000.000.
