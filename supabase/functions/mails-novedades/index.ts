@@ -1,11 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { armarMailNovedad, correoValido, errorDelCorreo, type TipoDeNovedad } from "../enviar-factura/reglas.ts";
+import { armarMailNovedad, correoValido, errorDelCorreo, type FichaDeProducto, type TipoDeNovedad } from "../enviar-factura/reglas.ts";
 
 // ═══════════════════════════════════════════════════════════════
-// Los mails de novedades: «se te está por terminar» y «¿cómo te fue?»
+// Los mails de novedades: «se te está por terminar», «¿cómo te fue?»,
+// la bienvenida, el carrito abandonado y «¿te sigue interesando?».
 //
-// Los arma la base cada hora (app.planificar_mails_novedades, en
-// 20261130150000_mails_de_novedades.sql), los anota en mail_novedad y
+// Los arma la base (app.planificar_mails_novedades, en
+// 20261130150000_mails_de_novedades.sql y 20261201170000_mails_de_la_tienda.sql;
+// la bienvenida, al llegar la cuenta nueva), los anota en mail_novedad y
 // llama a esta función con la clave que guarda en el Vault (encabezado
 // x-aviso), que revisa mails_novedades_tomar. Como mails-pedidos: no
 // recibe datos, toma lo pendiente, y llamarla de más no manda nada de más.
@@ -31,8 +33,11 @@ interface Novedad {
   email: string;
   tipo: TipoDeNovedad;
   productos: string[];
+  datos: { cupon?: string; enlace?: string; etapa?: number } | null;
   errores: number;
 }
+
+const CON_FICHAS: TipoDeNovedad[] = ["bienvenida_2", "carrito", "visto"];
 
 const encendido = (v: unknown) => v === true || v === "true";
 const apagado = (v: unknown) => v === false || v === "false";
@@ -102,7 +107,17 @@ Deno.serve(async (req: Request) => {
       }
 
       let productos: string[] = [];
-      if (n.tipo === "reposicion") {
+      let fichas: FichaDeProducto[] = [];
+      if (CON_FICHAS.includes(n.tipo)) {
+        // Sólo los que siguen publicados, con stock y se pueden promocionar, con foto y enlace.
+        const { data: filas, error: e } = await servidor.rpc("mails_novedades_productos", { p_ids: n.productos ?? [] });
+        if (e) throw new Error(e.message);
+        fichas = ((filas ?? []) as FichaDeProducto[]).filter((f) => String(f.nombre ?? "").trim());
+        if (fichas.length === 0) {
+          await anotar(n.id, { estado: "descartado", error: "Ningún producto se puede promocionar." });
+          continue;
+        }
+      } else if (n.tipo === "reposicion") {
         // Se vuelve a mirar la ficha: un producto que pasó a pedir receta o se dio de baja no va.
         const { data: filas } = await servidor
           .from("producto")
@@ -120,7 +135,7 @@ Deno.serve(async (req: Request) => {
           await anotar(n.id, { estado: "descartado", error: "Ningún producto se puede promocionar." });
           continue;
         }
-      } else if (!valor("novedades.enlace_resena")) {
+      } else if (n.tipo === "resena" && !valor("novedades.enlace_resena")) {
         await anotar(n.id, { estado: "descartado", error: "Falta el enlace de reseñas en Configuración." });
         continue;
       }
@@ -129,6 +144,10 @@ Deno.serve(async (req: Request) => {
       const mail = armarMailNovedad({
         tipo: n.tipo,
         productos,
+        fichas,
+        cupon: n.datos?.cupon ?? "",
+        enlaceCarrito: n.datos?.enlace ?? "",
+        etapa: n.datos?.etapa === 2 ? 2 : 1,
         enlaceResena: valor("novedades.enlace_resena"),
         enlaceTienda: valor("novedades.enlace_tienda"),
         enlaceBaja: `${PAGINA_DE_BAJA}?t=${token}`,

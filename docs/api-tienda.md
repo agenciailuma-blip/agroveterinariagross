@@ -13,7 +13,7 @@ Documentación de la API con la que una tienda online lee el catálogo del siste
 | | |
 |---|---|
 | **Dirección** | `https://ywggnhoifhtoncnxrodh.supabase.co/functions/v1/api-tienda` |
-| **Caminos** | `GET /catalogo`, `GET /clasificaciones`, `POST /pedidos` y `GET /pedidos/{numero}` |
+| **Caminos** | `GET /catalogo`, `GET /clasificaciones`, `POST /pedidos`, `GET /pedidos/{numero}`, `POST /mails`, `POST /eventos/{tipo}`, `POST /contactos/baja`, `POST /contactos/alta`, `GET /contactos/{email}` y `GET /transferencia` |
 | **Autenticación** | Encabezado `Authorization: Bearer <clave>`. La clave se entrega por separado |
 | **Formato** | JSON en UTF-8. Fechas ISO 8601 en UTC (`2026-09-24T12:30:15.807035Z`). Importes en pesos, finales, con IVA |
 | **Origen** | Las consultas se hacen desde el servidor de la tienda. La API no responde a pedidos de un navegador |
@@ -273,7 +273,7 @@ Para la tienda esto significa dos cosas:
 
 | Mail | Cuándo sale |
 |---|---|
-| Recibimos tu pedido | Apenas el pedido se registra |
+| Recibimos tu pedido | Apenas el pedido se registra. Con `medio_pago: transferencia` y sin pagar, trae los datos para transferir (los mismos de `GET /transferencia`) |
 | Tu pedido está listo para retirar | Cuando el local lo marca preparado, si es para retirar |
 | Tu pedido salió | Cuando el local lo marca entregado, si es con envío |
 | Retiraste tu pedido | Cuando el local lo marca entregado, si es para retirar: el detalle y si quedó pagado |
@@ -368,6 +368,103 @@ Un número con una codificación rota (`%E0%A4%A`) puede ser rechazado por la in
 
 ---
 
+## Mails, novedades y contactos
+
+Todo mail al comprador lo envía el sistema: los de los pedidos (ver «Los mails al comprador»), los de
+la cuenta de la tienda y las novedades. La tienda pide los de cuenta por `POST /mails` y avisa lo que
+pasa en la tienda por `/eventos`; el sistema decide cuándo sale cada novedad.
+
+### `POST /mails`
+
+Un mail de cuenta. Sale enseguida, aunque la persona no acepte novedades, y no lleva enlace de baja.
+
+```json
+{
+  "id": "mail-8f2c1",
+  "tipo": "contrasena",
+  "email": "ana@ejemplo.com",
+  "nombre": "Ana",
+  "enlace": "https://homologacion.agroveterinariagross.com.ar/cuenta/clave?t=…",
+  "datos": {}
+}
+```
+
+| Campo | | Qué es |
+|---|---|---|
+| `id` | recomendado | Un identificador propio del pedido de mail. Si llega dos veces el mismo `id`, sale un solo mail. Hasta 100 caracteres |
+| `tipo` | obligatorio | `verificacion`, `contrasena`, `arrepentimiento`, `arrepentimiento_estado` o `compra_programada` |
+| `email` | obligatorio | A quién va |
+| `nombre` | opcional | Para el saludo. Sólo letras, espacios, apóstrofo y guion (lo demás se quita). Hasta 60 caracteres |
+| `enlace` | según el tipo | Obligatorio en `verificacion`, `contrasena` y `compra_programada`; opcional en los demás. Tiene que ser `https://` del dominio de la tienda |
+| `datos.codigo` | opcional | El código de verificación, o el número de trámite del arrepentimiento. Letras, números y guion, hasta 20 |
+| `datos.pedido` | arrepentimiento | El `numero` de la compra, tal como se mandó en `POST /pedidos`. Tiene que ser una compra de ese mismo `email`; si no, `404 pedido_desconocido` |
+| `datos.estado` | `arrepentimiento_estado` | El estado nuevo, como se lo quiere mostrar al comprador. Sólo letras y espacios, hasta 40 |
+| `datos.fecha` | opcional | La fecha de la compra programada, `AAAA-MM-DD`. El mail la muestra como `DD/MM/AAAA` |
+
+Responde `202 { "id": "…" }`: el mail quedó anotado y sale en segundos.
+
+- **El enlace no queda guardado:** se borra apenas sale el mail. Si no salió en una hora, se descarta.
+- **Topes:** hasta 5 mails del mismo tipo y 8 en total a la misma dirección por día, y topes por hora
+  y por día en total.
+  Pasado el tope, `429 demasiados_mails`: no reintentar enseguida.
+- **Si no hay respuesta o llega un `5xx`,** reintentar con el mismo `id` durante un par de minutos.
+  Recién ahí la tienda puede enviar el suyo. Un `4xx` no se reintenta: hay que corregir el pedido.
+
+### `POST /eventos/{tipo}`
+
+Lo que pasa en la tienda y sirve para las novedades. Responde `200 { "ok": true }` aunque no
+corresponda enviar nada (las novedades están apagadas, o la persona se dio de baja).
+
+| `tipo` | Cuerpo | Qué hace el sistema |
+|---|---|---|
+| `cuenta-nueva` | `{ "email", "acepta_novedades": true, "origen": "registro", "cupon": "BIENVENIDA10" }` | Anota a la persona y, si acepta novedades, le envía la bienvenida. A los 3 días, si no compró, una segunda con lo más elegido del mes. `acepta_novedades` es obligatorio (`true` o `false`). `origen`: `registro` o `suscripcion`. `cupon`: letras, números, `-` y `_`, hasta 40; va en el mail sólo si coincide con el cupón de bienvenida cargado en el sistema |
+| `carrito` | `{ "email", "carrito": "c-123", "enlace": "https://…/carrito", "productos": [{ "id", "cantidad" }] }` | Guarda el carrito entero, tal como está. Sin cambios por 3 horas, recordatorio; al otro día, otro. Un carrito vacío (`productos: []`) o un pedido del mismo mail los cancela |
+| `producto-visto` | `{ "email", "producto": "<id>" }` | Anota la visita. Si no lo compró, como mucho un «¿te sigue interesando?» por semana |
+
+Mandar `carrito` y `producto-visto` sólo de quien acepta novedades: de las demás direcciones no se
+guarda nada. Los `id` de producto son los de `/catalogo`; los que no existen se ignoran. En los mails, cada producto lleva foto, nombre y botón a
+`https://<dominio de la tienda>/producto/erp-{id}`.
+
+### `POST /contactos/baja` y `POST /contactos/alta`
+
+`{ "email": "ana@ejemplo.com" }`. La baja deja de enviarle novedades (los mails de cuenta y de
+pedidos siguen) y borra sus carritos y visitas. El alta la vuelve a sumar: enviarla sólo cuando la
+persona tilda la casilla (también si compra sin cuenta con la casilla tildada). Responde
+`{ "email", "acepta_novedades" }`.
+
+Quien se dio de baja desde el enlace del mail o en el local sigue de baja aunque llegue un alta: la
+respuesta trae `acepta_novedades: false`. Para volver, lo pide al local.
+
+### `GET /contactos/{email}`
+
+`{ "email": "ana@ejemplo.com", "acepta_novedades": true }`. Si la dirección no está en el sistema,
+`true`. El email va codificado para URL.
+
+### `GET /transferencia`
+
+Los datos para transferir, para mostrarlos en el checkout:
+
+```json
+{ "titular": "…", "cuit": "…", "alias": "…" }
+```
+
+Un dato sin cargar viene `null`. Son los mismos que salen en el mail del pedido.
+
+### Errores de estos caminos
+
+| Estado | `codigo` | Qué significa |
+|---|---|---|
+| `400` | `tipo_invalido` | El `tipo` no es uno de los de la tabla |
+| `400` | `email_invalido` | Falta `email` o no es una dirección válida |
+| `400` | `falta_enlace` | Ese tipo de mail necesita `enlace` |
+| `400` | `enlace_invalido` | El enlace no es `https://` del dominio de la tienda |
+| `400` | `datos_invalidos` | Algún campo no tiene el formato esperado |
+| `400` | `producto_desconocido` | `producto` no es un `id` del sistema |
+| `404` | `pedido_desconocido` | El `datos.pedido` de un arrepentimiento no es una compra de ese `email` |
+| `429` | `demasiados_mails` | Se pasó el tope de mails o de altas |
+
+---
+
 ## Mantener el catálogo al día
 
 **La primera carga:**
@@ -406,7 +503,7 @@ Tres comportamientos a tener en cuenta:
 | `400` | `parametro_desconocido` | Un parámetro que esa consulta no acepta. El mensaje lo nombra |
 | `400` | `desde_invalido` | `desde` no es un `siguiente` devuelto por la API |
 | `400` | `limite_invalido` | `limite` no es un entero entre 1 y 1000 |
-| `404` | `ruta_desconocida` | El camino no existe. Los disponibles son `/catalogo`, `/clasificaciones`, `/pedidos` y `/pedidos/{numero}` |
+| `404` | `ruta_desconocida` | El camino no existe. Los disponibles están en «En una página» |
 | `405` | `metodo_no_permitido` | El camino no acepta ese método. El encabezado `Allow` dice cuál va |
 | `500` | `error_interno` | Falla del lado del sistema. Conviene reintentar espaciando los intentos y, si persiste, reportarlo con la hora del pedido |
 

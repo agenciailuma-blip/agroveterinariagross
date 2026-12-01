@@ -71,6 +71,7 @@ Deno.serve(async (req: Request) => {
     .from("configuracion")
     .select("clave, valor")
     .in("clave", ["correo.envio_activo", "correo.remitente", "correo.responder_a", "correo.logo",
+      "transferencia.titular", "transferencia.cuit", "transferencia.alias",
       "comercio.nombre_fantasia", "comercio.razon_social", "comercio.domicilio", "comercio.localidad", "comercio.telefono"]);
   const crudo = (k: string) => (config as { clave: string; valor: unknown }[] | null)?.find((x) => x.clave === k)?.valor;
   const valor = (k: string) => String(crudo(k) ?? "").trim();
@@ -100,7 +101,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: p } = await servidor
         .from("pedido_tienda")
-        .select(`id, estado, numero_externo, entrega, pagado_en_la_web, domicilio, localidad,
+        .select(`id, estado, numero_externo, entrega, pagado_en_la_web, medio_pago, domicilio, localidad,
                  venta:venta_id(total, estado, lineas:venta_linea(orden, descripcion, cantidad, importe))`)
         .eq("id", a.pedido_id)
         .maybeSingle();
@@ -139,6 +140,10 @@ Deno.serve(async (req: Request) => {
           .map((l) => ({ nombre: String(l.descripcion ?? ""), cantidad: Number(l.cantidad), importe: Number(l.importe) })),
         total: Number(venta?.total ?? 0),
         reintegro,
+        // Con transferencia, el mail de «recibido» dice a dónde: lo mismo que la tienda leyó de GET /transferencia.
+        transferencia: p.medio_pago === "transferencia"
+          ? { titular: valor("transferencia.titular"), cuit: valor("transferencia.cuit"), alias: valor("transferencia.alias") }
+          : null,
         comercio,
         domicilio,
         telefono: valor("comercio.telefono"),

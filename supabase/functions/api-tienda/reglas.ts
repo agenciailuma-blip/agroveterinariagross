@@ -45,6 +45,12 @@ export type CodigoDeError =
   | 'pedido_invalido'
   | 'numero_invalido'
   | 'pedido_desconocido'
+  | 'tipo_invalido'
+  | 'email_invalido'
+  | 'falta_enlace'
+  | 'enlace_invalido'
+  | 'datos_invalidos'
+  | 'demasiados_mails'
   | 'error_interno'
 
 /*
@@ -57,9 +63,10 @@ export type CodigoDeError =
 export const MENSAJES: Record<CodigoDeError, string> = {
   falta_clave: 'Falta la clave. Mandala en el encabezado Authorization: Bearer <clave>.',
   clave_invalida: 'La clave no es válida o fue anulada. Si la cambiaron, usá la nueva; si no, pedí una.',
-  ruta_desconocida: 'No existe ese camino. Los que hay son /catalogo, /clasificaciones, /pedidos y /pedidos/{numero}.',
+  ruta_desconocida:
+    'No existe ese camino. Los que hay son /catalogo, /clasificaciones, /pedidos, /pedidos/{numero}, /mails, /eventos/{tipo}, /contactos/baja, /contactos/alta, /contactos/{email} y /transferencia.',
   metodo_no_permitido:
-    'Ese camino no acepta ese método: el catálogo, las clasificaciones y el estado de un pedido se consultan con GET, y los pedidos se mandan con POST a /pedidos.',
+    'Ese camino no acepta ese método: el catálogo, las clasificaciones, el estado de un pedido, un contacto y los datos para transferir se consultan con GET; los pedidos, los mails, los eventos y las altas y bajas se mandan con POST.',
   parametro_desconocido: 'Esta consulta no acepta ese parámetro.',
   desde_invalido: 'El parámetro desde tiene que ser un valor de "siguiente" tal como lo devolvió esta API, sin tocarlo.',
   limite_invalido: `El parámetro limite tiene que ser un número entero entre 1 y ${LIMITE_MAXIMO}.`,
@@ -76,6 +83,13 @@ export const MENSAJES: Record<CodigoDeError, string> = {
   pedido_invalido: 'El pedido está mal armado: revisá que los identificadores, las cantidades y los precios tengan el formato esperado.',
   numero_invalido: 'El número del pedido en el camino no se pudo leer. Mandalo codificado para URL, el mismo "numero" con el que se envió el pedido.',
   pedido_desconocido: 'No hay ningún pedido con ese número. Es el mismo "numero" con el que se envió el pedido, respetando mayúsculas.',
+  tipo_invalido: 'El tipo no es uno de los que acepta este camino. Revisá la lista en la documentación.',
+  email_invalido: 'Falta "email" o no es una dirección de correo válida.',
+  falta_enlace: 'Este tipo de mail necesita "enlace": la dirección a la que lleva el botón.',
+  enlace_invalido: 'El enlace tiene que empezar con https:// y ser del dominio de la tienda.',
+  datos_invalidos: 'Algún dato no tiene el formato esperado. Revisá los campos de este camino en la documentación.',
+  demasiados_mails:
+    'Se pidieron demasiados mails a esa dirección, o en total, en poco tiempo. No reintentes enseguida: probá más tarde.',
   error_interno: 'Algo falló de nuestro lado. Probá de nuevo en un rato; si sigue, avisanos con la hora del pedido.',
 }
 
@@ -100,6 +114,12 @@ const ESTADO: Record<CodigoDeError, number> = {
   pedido_invalido: 400,
   numero_invalido: 400,
   pedido_desconocido: 404,
+  tipo_invalido: 400,
+  email_invalido: 400,
+  falta_enlace: 400,
+  enlace_invalido: 400,
+  datos_invalidos: 400,
+  demasiados_mails: 429,
   error_interno: 500,
 }
 
@@ -121,10 +141,34 @@ export type Consulta =
     rechaza sin haber leído un solo byte de lo que manda.
   */
   | { tipo: 'pedido'; funcion: 'api_tienda_registrar_pedido'; clave: string }
+  /*
+    Los demás caminos que traen cuerpo (mails, eventos, contactos), igual
+    que el pedido: la puerta primero, el cuerpo después. El cuerpo va a
+    la base en `parametro`, junto con `extra` (lo que sale del camino).
+  */
+  | {
+      tipo: 'pedido'
+      funcion: 'api_tienda_mail' | 'api_tienda_evento' | 'api_tienda_contacto'
+      clave: string
+      parametro: 'p_mail' | 'p_evento' | 'p_contacto'
+      extra: Record<string, string>
+      /** El mail queda anotado para salir enseguida: 202. */
+      aceptado?: true
+    }
   | {
       tipo: 'consulta'
       funcion: 'api_tienda_estado_pedido'
       argumentos: { p_clave: string; p_numero: string }
+    }
+  | {
+      tipo: 'consulta'
+      funcion: 'api_tienda_contacto_estado'
+      argumentos: { p_clave: string; p_email: string }
+    }
+  | {
+      tipo: 'consulta'
+      funcion: 'api_tienda_transferencia'
+      argumentos: { p_clave: string }
     }
   | ErrorDeLaPuerta
 
@@ -141,6 +185,15 @@ const RUTAS: Record<string, { metodo: string; parametros: string[] }> = {
   // El estado de un pedido: /pedidos/{numero}. El número es de la tienda
   // y viaja en el camino, así que se lee aparte (ver interpretarPedido).
   'pedidos/*': { metodo: 'GET', parametros: [] },
+  mails: { metodo: 'POST', parametros: [] },
+  'eventos/cuenta-nueva': { metodo: 'POST', parametros: [] },
+  'eventos/carrito': { metodo: 'POST', parametros: [] },
+  'eventos/producto-visto': { metodo: 'POST', parametros: [] },
+  'contactos/baja': { metodo: 'POST', parametros: [] },
+  'contactos/alta': { metodo: 'POST', parametros: [] },
+  // Si una dirección acepta novedades: /contactos/{email}.
+  'contactos/*': { metodo: 'GET', parametros: [] },
+  transferencia: { metodo: 'GET', parametros: [] },
 }
 
 /*
@@ -163,7 +216,8 @@ export function interpretarPedido(metodo: string, url: URL, autorizacion: string
     por las barras antes cortaría un número como "2026/0001".
   */
   const delPedido = /^pedidos\/(.+)$/.exec(completa)?.[1]
-  const ruta = delPedido !== undefined ? 'pedidos/*' : completa
+  const delContacto = RUTAS[completa] ? undefined : /^contactos\/([^/]+)$/.exec(completa)?.[1]
+  const ruta = delPedido !== undefined ? 'pedidos/*' : delContacto !== undefined ? 'contactos/*' : completa
   const definicion = RUTAS[ruta]
   if (!definicion) return error('ruta_desconocida')
   // El método se mira antes que la clave: a la pregunta previa de un
@@ -192,6 +246,32 @@ export function interpretarPedido(metodo: string, url: URL, autorizacion: string
 
   if (ruta === 'pedidos') {
     return { tipo: 'pedido', funcion: 'api_tienda_registrar_pedido', clave }
+  }
+
+  if (ruta === 'mails') {
+    return { tipo: 'pedido', funcion: 'api_tienda_mail', clave, parametro: 'p_mail', extra: {}, aceptado: true }
+  }
+
+  if (ruta.startsWith('eventos/')) {
+    return { tipo: 'pedido', funcion: 'api_tienda_evento', clave, parametro: 'p_evento', extra: { p_tipo: ruta.slice(8) } }
+  }
+
+  if (ruta === 'contactos/baja' || ruta === 'contactos/alta') {
+    return { tipo: 'pedido', funcion: 'api_tienda_contacto', clave, parametro: 'p_contacto', extra: { p_accion: ruta.slice(10) } }
+  }
+
+  if (ruta === 'transferencia') {
+    return { tipo: 'consulta', funcion: 'api_tienda_transferencia', argumentos: { p_clave: clave } }
+  }
+
+  if (delContacto !== undefined) {
+    let email: string
+    try {
+      email = decodeURIComponent(delContacto)
+    } catch {
+      return error('email_invalido')
+    }
+    return { tipo: 'consulta', funcion: 'api_tienda_contacto_estado', argumentos: { p_clave: clave, p_email: email } }
   }
 
   if (delPedido !== undefined) {
@@ -265,6 +345,11 @@ const ERRORES_DE_LA_BASE: CodigoDeError[] = [
   'medio_pago_invalido',
   'falta_el_comprador',
   'pedido_invalido',
+  'tipo_invalido',
+  'email_invalido',
+  'falta_enlace',
+  'enlace_invalido',
+  'datos_invalidos',
 ]
 
 /*
@@ -279,6 +364,10 @@ export function interpretarErrorDeLaBase(
   if (cuerpo?.code === 'PT401') return { estado: 401, codigo: 'clave_invalida' }
   if (cuerpo?.code === 'PT404' && cuerpo.message === 'pedido_desconocido') {
     return { estado: 404, codigo: 'pedido_desconocido' }
+  }
+
+  if (cuerpo?.code === 'PT429' && cuerpo.message === 'demasiados_mails') {
+    return { estado: 429, codigo: 'demasiados_mails' }
   }
 
   if (cuerpo?.code === 'PT400' && ERRORES_DE_LA_BASE.includes(cuerpo.message as CodigoDeError)) {

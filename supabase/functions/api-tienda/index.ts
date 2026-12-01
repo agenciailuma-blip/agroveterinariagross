@@ -12,7 +12,10 @@ import {
 // La tienda lee el catálogo por acá —GET /catalogo y
 // GET /clasificaciones—, manda las compras por POST /pedidos y pregunta
 // en qué está cada una por GET /pedidos/{numero}, con su clave en
-// Authorization: Bearer. Documentación: docs/api-tienda.md.
+// Authorization: Bearer. Los mails de cuenta (POST /mails), los eventos
+// para las novedades (POST /eventos/{tipo}), las bajas y altas
+// (/contactos) y los datos para transferir (GET /transferencia) entran
+// por la misma puerta. Documentación: docs/api-tienda.md.
 //
 // Se despliega con verify_jwt = false porque la clave de la tienda no
 // es un token de inicio de sesión de Supabase: la tienda no es un
@@ -61,7 +64,9 @@ Deno.serve(async (pedido: Request) => {
     }
     const cuerpo = interpretarCuerpoDelPedido(texto);
     if (cuerpo.tipo === "error") return responderError(cuerpo.estado, cuerpo.codigo, cuerpo.detalle);
-    argumentos = { p_clave: consulta.clave, p_pedido: cuerpo.pedido };
+    argumentos = "parametro" in consulta
+      ? { p_clave: consulta.clave, ...consulta.extra, [consulta.parametro]: cuerpo.pedido }
+      : { p_clave: consulta.clave, p_pedido: cuerpo.pedido };
   } else {
     argumentos = consulta.argumentos;
   }
@@ -86,7 +91,7 @@ Deno.serve(async (pedido: Request) => {
   }
 
   const texto = await respuesta.text();
-  if (respuesta.ok) return responder(200, texto);
+  if (respuesta.ok) return responder(consulta.tipo === "pedido" && "aceptado" in consulta ? 202 : 200, texto);
 
   let cuerpo: { code?: string; message?: string; details?: string } | null = null;
   try {

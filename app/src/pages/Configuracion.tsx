@@ -14,6 +14,7 @@ import ImpresoraDelMostrador from '@/components/ImpresoraDelMostrador'
 import RitmoDelMostrador from '@/components/RitmoDelMostrador'
 import ConceptosAsociados from '@/components/ConceptosAsociados'
 import MailsDeNovedades from '@/components/MailsDeNovedades'
+import DatosParaTransferir from '@/components/DatosParaTransferir'
 import { ListaDeAtajos } from '@/components/Atajos'
 import {
   crearPuntoVenta,
@@ -110,6 +111,7 @@ export default function Configuracion() {
           <PercepcionIibb />
           <EnvioDeMails />
           <MailsDeNovedades />
+          <DatosParaTransferir />
           <div className="rounded-xl bg-piedra-100 p-4 text-sm text-piedra-600">
             <p className="font-medium text-tinta">Sobre la exclusión por cliente</p>
             <p className="mt-1">

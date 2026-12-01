@@ -155,6 +155,20 @@ ${nota ? `<p style="margin:18px 0 0;font-size:14px;color:#554f59">Nota: ${escapa
   return { asunto, html, texto };
 }
 
+export interface DatosParaTransferir {
+  titular: string;
+  cuit: string;
+  alias: string;
+}
+
+/* Los renglones de la transferencia, sólo si está el alias (sin alias no hay a dónde transferir). */
+function renglonesDeTransferencia(t: DatosParaTransferir | null | undefined): [string, string][] {
+  if (!t || !t.alias.trim()) return [];
+  return ([["Alias", t.alias], ["Titular", t.titular], ["CUIT", t.cuit]] as [string, string][])
+    .map(([k, v]) => [k, v.trim()] as [string, string])
+    .filter(([, v]) => v);
+}
+
 export type AvisoDelPedidoWeb = "recibido" | "listo" | "salio" | "retirado" | "cancelado";
 
 export interface DatosDelPedidoWeb {
@@ -169,6 +183,8 @@ export interface DatosDelPedidoWeb {
   total: number;
   /** Lo que se le devuelve al cancelar un pedido pagado en la web. */
   reintegro: number;
+  /** Con transferencia y sin pagar: a dónde transferir (sólo en «recibido»). */
+  transferencia?: DatosParaTransferir | null;
   comercio: string;
   domicilio: string;
   telefono: string;
@@ -229,6 +245,8 @@ export function armarMailPedidoWeb(d: DatosDelPedidoWeb): { asunto: string; html
     ? "Lo pagás al retirarlo."
     : "";
 
+  const transferir = d.aviso === "recibido" && !d.pagado ? renglonesDeTransferencia(d.transferencia) : [];
+
   const pie = [d.comercio, d.domicilio, d.telefono ? `Tel. ${d.telefono}` : ""].filter(Boolean).join(" · ");
   const consulta = d.respondible ? "Si tenés alguna consulta, respondé este mail." : "";
 
@@ -237,6 +255,7 @@ export function armarMailPedidoWeb(d: DatosDelPedidoWeb): { asunto: string; html
     ...d.lineas.map((l) => `${cantidad.format(l.cantidad)} × ${l.nombre}: ${importe(l.importe)}`),
     "", `Total: ${importe(d.total)}`,
     ...(pago ? [pago] : []),
+    ...(transferir.length ? ["", "Para transferir:", ...transferir.map(([k, v]) => `${k}: ${v}`)] : []),
     ...(cierre ? ["", cierre] : []),
     "", pie, ...(consulta ? [consulta] : []), "",
   ].join("\n");
@@ -258,18 +277,42 @@ ${renglones}
 </table>
 </td></tr></table>
 ${pago ? `<p style="margin:14px 0 0;font-size:14px;color:#554f59">${escapar(pago)}</p>` : ""}
+${transferir.length ? cajaDeTransferencia(transferir) : ""}
 ${cierre ? `<p style="margin:24px 0 0">${escapar(cierre)}</p>` : ""}`;
 
   const html = marco(d, asunto, cuerpo, contenido, consulta);
   return { asunto, html, texto };
 }
 
-export type TipoDeNovedad = "reposicion" | "resena";
+function cajaDeTransferencia(renglones: [string, string][]): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border:1px solid #d1e2e8;border-radius:10px">
+<tr><td style="padding:12px 18px">
+<div style="${F};font-size:13px;color:#554f59;margin:0 0 6px">Para transferir</div>
+${renglones.map(([k, v]) => `<div style="${F};font-size:15px;color:#1f2021">${escapar(k)}: <strong style="word-break:break-all">${escapar(v)}</strong></div>`).join("\n")}
+</td></tr></table>`;
+}
+
+export type TipoDeNovedad = "reposicion" | "resena" | "bienvenida" | "bienvenida_2" | "carrito" | "visto";
+
+/** Un producto con foto y enlace a la tienda. */
+export interface FichaDeProducto {
+  nombre: string;
+  imagen: string | null;
+  enlace: string | null;
+}
 
 export interface DatosDeLaNovedad {
   tipo: TipoDeNovedad;
   /** Los productos que se le están por terminar (reposición). */
   productos: string[];
+  /** Los productos con foto y botón (bienvenida_2, carrito, visto). */
+  fichas?: FichaDeProducto[];
+  /** El cupón de la bienvenida, si vino. */
+  cupon?: string;
+  /** El enlace al carrito (carrito); vacío, va a la tienda. */
+  enlaceCarrito?: string;
+  /** Primer o segundo recordatorio del carrito. */
+  etapa?: 1 | 2;
   /** El enlace para dejar la reseña (reseña). */
   enlaceResena: string;
   /** El botón a la tienda; vacío, sin botón. */
@@ -300,10 +343,34 @@ export function armarMailNovedad(d: DatosDeLaNovedad): { asunto: string; html: s
   const baja = enlaceSeguro(d.enlaceBaja);
   const productos = d.productos.map((p) => p.trim()).filter(Boolean);
 
+  const fichas = (d.fichas ?? []).filter((f) => f.nombre.trim());
+  const cupon = /^[A-Za-z0-9_-]{1,40}$/.test(d.cupon ?? "") ? d.cupon! : "";
+
   let asunto: string;
   let cuerpo: string;
   let boton: { texto: string; url: string } | null;
-  if (d.tipo === "reposicion") {
+  if (d.tipo === "bienvenida") {
+    asunto = "¡Te damos la bienvenida!";
+    cuerpo = cupon
+      ? "Gracias por sumarte a la tienda. Para tu primera compra, usá este cupón:"
+      : "Gracias por sumarte a la tienda. Cuando quieras, pedís online y lo recibís o lo retirás en el local.";
+    boton = tienda ? { texto: "Ir a la tienda", url: tienda } : null;
+  } else if (d.tipo === "bienvenida_2") {
+    asunto = "Lo más elegido este mes";
+    cuerpo = "Te mostramos lo que más se llevaron este mes:";
+    boton = tienda ? { texto: "Ver toda la tienda", url: tienda } : null;
+  } else if (d.tipo === "carrito") {
+    const carrito = enlaceSeguro(d.enlaceCarrito ?? "") || tienda;
+    asunto = d.etapa === 2 ? "¿Seguís con tu carrito?" : "Te quedó algo en el carrito";
+    cuerpo = d.etapa === 2
+      ? "Tus productos siguen en el carrito:"
+      : "Dejaste estos productos en el carrito. Te los guardamos:";
+    boton = carrito ? { texto: "Volver al carrito", url: carrito } : null;
+  } else if (d.tipo === "visto") {
+    asunto = fichas.length === 1 ? `¿Te sigue interesando ${fichas[0].nombre.trim()}?` : "¿Te sigue interesando?";
+    cuerpo = "Lo miraste hace poco en la tienda. Acá lo tenés:";
+    boton = null;
+  } else if (d.tipo === "reposicion") {
     asunto = productos.length === 1 ? `¿Se te está por terminar ${productos[0]}?` : "¿Se te está por terminar lo que compraste?";
     cuerpo = productos.length === 1
       ? "Según la última compra, ya se te debe estar por terminar. Para que no te quedes sin:"
@@ -316,7 +383,9 @@ export function armarMailNovedad(d: DatosDeLaNovedad): { asunto: string; html: s
   }
   asunto = `${asunto} · ${d.comercio}`;
   const local = d.domicilio.trim() ? `También lo conseguís en el local, en ${d.domicilio.trim()}.` : "";
-  const cierre = d.tipo === "reposicion" ? local : "¡Gracias!";
+  const cierre = d.tipo === "reposicion" ? local
+    : d.tipo === "carrito" && d.etapa === 2 && d.respondible ? "Si tenés alguna duda, respondé este mail."
+    : d.tipo === "resena" ? "¡Gracias!" : "";
 
   const pie = [d.comercio, d.domicilio, d.telefono ? `Tel. ${d.telefono}` : ""].filter(Boolean).join(" · ");
   const consulta = d.respondible ? "Si tenés alguna consulta, respondé este mail." : "";
@@ -324,6 +393,8 @@ export function armarMailNovedad(d: DatosDeLaNovedad): { asunto: string; html: s
   const texto = [
     "Hola:", "", cuerpo,
     ...(d.tipo === "reposicion" ? ["", ...productos.map((p) => `· ${p}`)] : []),
+    ...(cupon ? ["", cupon] : []),
+    ...(fichas.length ? ["", ...fichas.map((f) => `· ${f.nombre.trim()}${enlaceSeguro(f.enlace ?? "") ? `: ${enlaceSeguro(f.enlace ?? "")}` : ""}`)] : []),
     ...(boton ? ["", `${boton.texto}: ${boton.url}`] : []),
     ...(cierre ? ["", cierre] : []),
     "", pie, ...(consulta ? [consulta] : []),
@@ -339,6 +410,31 @@ ${productos.map((p, i) => `<tr><td style="${F};font-size:15px;color:#1f2021;padd
 </td></tr></table>`
     : "";
 
+  const htmlCupon = cupon
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px"><tr>
+<td style="border:2px dashed #8d0b7b;border-radius:10px;padding:12px 22px;${F};font-size:22px;font-weight:bold;letter-spacing:2px;color:#8d0b7b">${escapar(cupon)}</td>
+</tr></table>`
+    : "";
+
+  const htmlFichas = fichas.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px">
+${fichas.map((f, i) => {
+      const enlace = enlaceSeguro(f.enlace ?? "");
+      const imagen = enlaceSeguro(f.imagen ?? "");
+      const nombre = escapar(f.nombre.trim());
+      const borde = i < fichas.length - 1 ? "border-bottom:1px solid #d1e2e8;" : "";
+      return `<tr>
+<td width="76" style="padding:10px 12px 10px 0;${borde}vertical-align:middle">${imagen
+        ? `${enlace ? `<a href="${escapar(enlace)}">` : ""}<img src="${escapar(imagen)}" width="64" height="64" alt="" style="display:block;border:0;border-radius:8px;object-fit:cover">${enlace ? "</a>" : ""}`
+        : ""}</td>
+<td style="padding:10px 0;${borde}vertical-align:middle;${F};font-size:15px;color:#1f2021">${nombre}${enlace
+        ? `<div style="margin-top:4px"><a href="${escapar(enlace)}" style="${F};font-size:14px;font-weight:bold;color:#8d0b7b;text-decoration:none">Ver producto</a></div>`
+        : ""}</td>
+</tr>`;
+    }).join("\n")}
+</table>`
+    : "";
+
   const htmlBoton = boton
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px"><tr>
 <td style="background:#8d0b7b;border-radius:8px"><a href="${escapar(boton.url)}" style="display:inline-block;padding:12px 22px;${F};font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">${escapar(boton.texto)}</a></td>
@@ -348,10 +444,105 @@ ${productos.map((p, i) => `<tr><td style="${F};font-size:15px;color:#1f2021;padd
   const contenido = `<p style="margin:0 0 10px">Hola:</p>
 <p style="margin:0 0 22px">${escapar(cuerpo)}</p>
 ${lista}
+${htmlCupon}
+${htmlFichas}
 ${htmlBoton}
 ${cierre ? `<p style="margin:0">${escapar(cierre)}</p>` : ""}`;
 
   const html = marco(d, asunto, cuerpo, contenido, consulta, baja);
+  return { asunto, html, texto };
+}
+
+export type TipoDeMailDeCuenta =
+  | "verificacion" | "contrasena" | "arrepentimiento" | "arrepentimiento_estado" | "compra_programada";
+
+export interface DatosDelMailDeCuenta {
+  tipo: TipoDeMailDeCuenta;
+  /** El nombre que puso en su cuenta; vacío, «Hola:». */
+  nombre: string;
+  /** El enlace de un solo uso que mandó la tienda. */
+  enlace: string;
+  codigo: string;
+  pedido: string;
+  estado: string;
+  fecha: string;
+  comercio: string;
+  domicilio: string;
+  telefono: string;
+  logo: string;
+  respondible: boolean;
+}
+
+/*
+  Los mails de cuenta que pide la tienda (POST /mails). No son novedades:
+  salen siempre y no llevan baja. El enlace lo arma la tienda y es de un
+  solo uso; acá sólo se revisa que sea web.
+*/
+export function armarMailDeCuenta(d: DatosDelMailDeCuenta): { asunto: string; html: string; texto: string } {
+  const nombre = d.nombre.trim();
+  const saludo = nombre ? `Hola, ${nombre}:` : "Hola:";
+  const enlace = enlaceSeguro(d.enlace);
+  const pedido = d.pedido.trim();
+  const dePedido = pedido ? ` de la compra ${pedido}` : "";
+
+  let asunto: string;
+  let cuerpo: string;
+  let botonTexto = "";
+  let nota = "";
+  let dato: [string, string] | null = null;
+  if (d.tipo === "verificacion") {
+    asunto = "Confirmá tu correo";
+    cuerpo = "Para terminar de crear tu cuenta en la tienda, confirmá tu correo.";
+    botonTexto = "Confirmar mi correo";
+    nota = "Si no creaste una cuenta, ignorá este mail.";
+    if (d.codigo.trim()) dato = ["Tu código", d.codigo.trim()];
+  } else if (d.tipo === "contrasena") {
+    asunto = "Elegí una contraseña nueva";
+    cuerpo = "Pediste cambiar la contraseña de tu cuenta en la tienda.";
+    botonTexto = "Elegir una contraseña nueva";
+    nota = "El enlace vence en poco tiempo. Si no lo pediste, ignorá este mail: tu contraseña sigue igual.";
+  } else if (d.tipo === "arrepentimiento") {
+    asunto = "Recibimos tu arrepentimiento";
+    cuerpo = `Recibimos tu pedido de arrepentimiento${dePedido}. Te vamos a escribir para coordinar la devolución.`;
+    botonTexto = "Ver el trámite";
+    if (d.codigo.trim()) dato = ["Número de trámite", d.codigo.trim()];
+  } else if (d.tipo === "arrepentimiento_estado") {
+    asunto = "Novedades de tu arrepentimiento";
+    cuerpo = d.estado.trim()
+      ? `Tu pedido de arrepentimiento${dePedido} cambió de estado: ${d.estado.trim()}.`
+      : `Hay novedades en tu pedido de arrepentimiento${dePedido}.`;
+    botonTexto = "Ver el trámite";
+    if (d.codigo.trim()) dato = ["Número de trámite", d.codigo.trim()];
+  } else {
+    asunto = "Tu compra programada está lista";
+    cuerpo = d.fecha.trim()
+      ? `Tu compra programada del ${d.fecha.trim()} está lista para confirmar.`
+      : "Tu compra programada está lista para confirmar.";
+    botonTexto = "Ver mi compra";
+  }
+  asunto = `${asunto} · ${d.comercio}`;
+  const boton = enlace && botonTexto ? { texto: botonTexto, url: enlace } : null;
+
+  const pie = [d.comercio, d.domicilio, d.telefono ? `Tel. ${d.telefono}` : ""].filter(Boolean).join(" · ");
+  const consulta = d.respondible ? "Si tenés alguna consulta, respondé este mail." : "";
+
+  const texto = [
+    saludo, "", cuerpo,
+    ...(dato ? ["", `${dato[0]}: ${dato[1]}`] : []),
+    ...(boton ? ["", `${boton.texto}: ${boton.url}`] : []),
+    ...(nota ? ["", nota] : []),
+    "", pie, ...(consulta ? [consulta] : []), "",
+  ].join("\n");
+
+  const contenido = `<p style="margin:0 0 10px">${escapar(saludo)}</p>
+<p style="margin:0 0 22px">${escapar(cuerpo)}</p>
+${dato ? `<p style="margin:0 0 22px;font-size:14px;color:#554f59">${escapar(dato[0])}<br><strong style="font-size:22px;letter-spacing:2px;color:#8d0b7b">${escapar(dato[1])}</strong></p>` : ""}
+${boton ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px"><tr>
+<td style="background:#8d0b7b;border-radius:8px"><a href="${escapar(boton.url)}" style="display:inline-block;padding:12px 22px;${F};font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">${escapar(boton.texto)}</a></td>
+</tr></table>` : ""}
+${nota ? `<p style="margin:0;font-size:13px;color:#554f59">${escapar(nota)}</p>` : ""}`;
+
+  const html = marco(d, asunto, cuerpo, contenido, consulta);
   return { asunto, html, texto };
 }
 

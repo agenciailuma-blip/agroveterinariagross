@@ -70,7 +70,7 @@ del usuario. Ante la duda, también.
 | Caja y dinero | `app/src/lib/api/caja.ts`, `cierreCaja.ts`, `deuda.ts`, `fiados.ts`, `cheques.ts`, `cuentaProveedores.ts`, `devoluciones.ts`, `costos.ts` |
 | Base local y sincronización (offline) | `app/src/lib/local/` |
 | Publicación y actualizador | `app/src-tauri/`, `app/publicar-actualizacion.mjs`, `app/verificar-dist.mjs`, `app/package.json`, `secrets/` |
-| API de la tienda y mails | `supabase/functions/api-tienda/`, `supabase/functions/enviar-factura/`, `supabase/functions/mails-pedidos/`, `mails-novedades/` y `baja-novedades/` (las tres se despliegan con `verify_jwt: false`; las de mails, con `reglas.ts` como `../enviar-factura/reglas.ts`. Si `baja-novedades` se despliega pidiendo sesión, la baja de un clic deja de andar sin avisar), `app/public/baja.html` |
+| API de la tienda y mails | `supabase/functions/api-tienda/`, `supabase/functions/enviar-factura/`, `supabase/functions/mails-pedidos/`, `mails-novedades/`, `mails-cuenta/` y `baja-novedades/` (las cuatro se despliegan con `verify_jwt: false`; las de mails, con `reglas.ts` como `../enviar-factura/reglas.ts`. Si `baja-novedades` se despliega pidiendo sesión, la baja de un clic deja de andar sin avisar), `app/public/baja.html` |
 
 ## Qué pruebas pueden escribir datos
 

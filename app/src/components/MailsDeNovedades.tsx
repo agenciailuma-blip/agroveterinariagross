@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { guardarValorConfiguracion, obtenerConfiguracion } from '@/lib/api/configuracion'
 import {
   CLAVES_NOVEDADES,
+  cuponValido,
   diasDesdeTexto,
   enlaceValido,
   guardarDiasDeCategoria,
@@ -35,6 +36,7 @@ export default function MailsDeNovedades() {
 
   const [resena, setResena] = useState('')
   const [tienda, setTienda] = useState('')
+  const [cupon, setCupon] = useState('')
   const [dias, setDias] = useState<Record<string, string>>({})
   const [aviso, setAviso] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +46,7 @@ export default function MailsDeNovedades() {
     const m = new Map(config.data.map((f) => [f.clave, String(f.valor ?? '')]))
     setResena(m.get(CLAVES_NOVEDADES.enlaceResena) ?? '')
     setTienda(m.get(CLAVES_NOVEDADES.enlaceTienda) ?? '')
+    setCupon(m.get(CLAVES_NOVEDADES.cuponBienvenida) ?? '')
   }, [config.data])
 
   useEffect(() => {
@@ -57,12 +60,13 @@ export default function MailsDeNovedades() {
   })
 
   const diasInvalidos = Object.values(dias).some((t) => diasDesdeTexto(t) === 'invalido')
-  const enlacesInvalidos = !enlaceValido(resena) || !enlaceValido(tienda)
+  const enlacesInvalidos = !enlaceValido(resena) || !enlaceValido(tienda) || !cuponValido(cupon)
 
   const guardar = useMutation({
     mutationFn: async () => {
       await guardarValorConfiguracion(CLAVES_NOVEDADES.enlaceResena, resena.trim())
       await guardarValorConfiguracion(CLAVES_NOVEDADES.enlaceTienda, tienda.trim())
+      await guardarValorConfiguracion(CLAVES_NOVEDADES.cuponBienvenida, cupon.trim().toUpperCase())
       for (const c of categorias.data ?? []) {
         const nuevo = diasDesdeTexto(dias[c.id] ?? '')
         if (nuevo === 'invalido' || nuevo === c.dias_reposicion) continue
@@ -85,8 +89,9 @@ export default function MailsDeNovedades() {
     <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-borde">
       <h2 className="font-medium text-tinta">Mails de novedades</h2>
       <p className="mt-1 text-sm text-piedra-500">
-        «Se te está por terminar» y «¿Cómo te fue?», a quien compró y dejó su mail. Cada uno trae el
-        enlace para darse de baja. Los mails de los pedidos y las facturas no dependen de esto.
+        «Se te está por terminar», «¿Cómo te fue?», la bienvenida de la tienda, el carrito abandonado y
+        «¿Te sigue interesando?». Cada uno trae el enlace para darse de baja. Los mails de los pedidos,
+        las facturas y las cuentas de la tienda no dependen de esto.
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -147,8 +152,24 @@ export default function MailsDeNovedades() {
             />
             <span className="mt-1 block text-xs text-piedra-400">El botón «Pedilo en la tienda». Vacío: sin botón.</span>
           </label>
-          {enlacesInvalidos && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-piedra-600">Cupón de bienvenida</span>
+            <input
+              value={cupon}
+              onChange={(e) => setCupon(e.target.value)}
+              maxLength={40}
+              placeholder="BIENVENIDA10"
+              className={claseInput}
+            />
+            <span className="mt-1 block text-xs text-piedra-400">
+              El mismo que creó la tienda. Vacío: la bienvenida sale sin cupón.
+            </span>
+          </label>
+          {(!enlaceValido(resena) || !enlaceValido(tienda)) && (
             <p className="text-xs text-red-600">Los enlaces tienen que empezar con https://</p>
+          )}
+          {!cuponValido(cupon) && (
+            <p className="text-xs text-red-600">El cupón va con letras, números, guion o guion bajo.</p>
           )}
 
           <div>

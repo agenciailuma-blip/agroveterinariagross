@@ -10,7 +10,14 @@ export const CLAVES_NOVEDADES = {
   activo: 'novedades.activo',
   enlaceResena: 'novedades.enlace_resena',
   enlaceTienda: 'novedades.enlace_tienda',
+  cuponBienvenida: 'novedades.cupon_bienvenida',
 } as const
+
+/* Un cupón como lo crea la tienda: letras, números, guion y guion bajo. Vacío también vale. */
+export function cuponValido(texto: string): boolean {
+  const t = texto.trim()
+  return t === '' || /^[A-Za-z0-9_-]{1,40}$/.test(t)
+}
 
 export interface CategoriaConDias {
   id: string
@@ -65,4 +72,27 @@ export async function resumenNovedades(): Promise<ResumenNovedades> {
   if (enviados.error) throw new Error(enviados.error.message)
   if (bajas.error) throw new Error(bajas.error.message)
   return { enviados30: enviados.count ?? 0, bajas: bajas.count ?? 0 }
+}
+
+/*
+  Los datos para transferir (01/12): van en el mail de «recibimos tu
+  pedido» cuando se paga con transferencia, y la tienda los lee de
+  GET /transferencia para mostrarlos en el checkout. Sin CBU, por ahora.
+*/
+export const CLAVES_TRANSFERENCIA = {
+  titular: 'transferencia.titular',
+  cuit: 'transferencia.cuit',
+  alias: 'transferencia.alias',
+} as const
+
+/* CUIT de 11 dígitos, con o sin guiones. Vacío también vale. */
+export function cuitValido(texto: string): boolean {
+  const t = texto.trim()
+  return t === '' || /^\d{2}-?\d{8}-?\d$/.test(t)
+}
+
+/* Alias bancario: de 6 a 20 letras, números, puntos o guiones. Vacío también vale. */
+export function aliasValido(texto: string): boolean {
+  const t = texto.trim()
+  return t === '' || /^[A-Za-z0-9.-]{6,20}$/.test(t)
 }
