@@ -46,6 +46,7 @@ import { abrirNoFiscal } from '@/lib/escritorio'
 import { moneda, numero } from '@/lib/tipos'
 import { confirmar, pedirNumero, pedirTexto } from '@/components/Dialogo'
 import { MOTIVOS_DE_PRECIO } from '@/lib/motivos'
+import { preguntaPorCantidades, renglonesParaRevisar } from '@/lib/cantidadesAltas'
 import LineaLibre from '@/components/LineaLibre'
 import VistaPreviaProducto from '@/components/VistaPreviaProducto'
 import type { DatosLineaLibre } from '@/components/LineaLibre'
@@ -636,6 +637,22 @@ export default function PuntoDeVenta() {
   }
 
   /*
+    Antes de que la venta salga del mostrador por cualquier camino: si
+    algún renglón es fuera de lo común, se pregunta (lib/cantidadesAltas).
+  */
+  async function cantidadesRevisadas() {
+    const pregunta = preguntaPorCantidades(lineas)
+    if (!pregunta) return true
+    const sigue = await confirmar(pregunta)
+    if (!sigue) {
+      // El cursor queda en la cantidad a corregir, con lo escrito marcado.
+      const id = renglonesParaRevisar(lineas)[0].id
+      setTimeout(() => document.querySelector<HTMLInputElement>(`[data-renglon="${id}"]`)?.focus())
+    }
+    return sigue
+  }
+
+  /*
     El presupuesto que el cliente se lleva a pensar.
 
     La venta se guarda en BORRADOR: no entra en la cola de la caja,
@@ -976,6 +993,7 @@ export default function PuntoDeVenta() {
                   setQuiereRemito(true)
                   return
                 }
+                if (!(await cantidadesRevisadas())) return
                 const sigue = await confirmar({
                   titulo: `¿Precio a convenir para ${cliente.nombre}?`,
                   detalle: `Sale la proforma sin precios, con su comprobante de entrega. A la cuenta corriente va por ${moneda.format(lineas.reduce((s, l) => s + l.cantidad * l.precio_unitario, 0))}, a precio de lista, hasta que se defina el precio en Proformas emitidas → A convenir.`,
@@ -1263,6 +1281,7 @@ export default function PuntoDeVenta() {
                         </td>
                         <td className="px-1.5 py-2.5 @sm:px-3">
                           <CampoCantidad
+                            renglon={l.id}
                             valor={l.cantidad}
                             decimales={esFraccionable(l.unidad_medida, decimalesEnTodos)}
                             onCambio={(n) => cambiarCantidad(l.id, n)}
@@ -1597,7 +1616,9 @@ export default function PuntoDeVenta() {
 
         {puedeCobrar && (
           <button
-            onClick={() => cobrarAca.mutate()}
+            onClick={async () => {
+              if (await cantidadesRevisadas()) cobrarAca.mutate()
+            }}
             ref={aConvenir ? undefined : botonEnviar}
             disabled={!lineas.length || !cliente || cobrarAca.isPending || enviar.isPending || presupuestar.isPending}
             className={aConvenir ? SECUNDARIO : PRINCIPAL}
@@ -1629,6 +1650,7 @@ export default function PuntoDeVenta() {
               operación más frecuente del mostrador para resolver un
               caso que no siempre existe.
             */
+            if (!(await cantidadesRevisadas())) return
             const nombre = await pedirTexto({
               titulo: '¿Cómo lo llamamos en la caja?',
               detalle: `${totales.unidades} ${totales.unidades === 1 ? 'unidad' : 'unidades'} · ${moneda.format(totales.elegido)}
@@ -1661,7 +1683,9 @@ Se muestra en la cola del cajero. Si no hace falta, dejalo vacío.`,
           momento y mandarlo a otra pantalla sería perderlo.
         */}
         <button
-          onClick={() => presupuestar.mutate()}
+          onClick={async () => {
+            if (await cantidadesRevisadas()) presupuestar.mutate()
+          }}
           disabled={!lineas.length || !cliente || enviar.isPending || presupuestar.isPending}
           className="rounded-xl border border-borde px-4 py-2.5 text-sm font-medium text-tinta hover:bg-piedra-50 disabled:opacity-40"
         >
@@ -1781,10 +1805,12 @@ const formatoCantidad = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 
   renglón, como siempre; vacío vuelve a lo que había.
 */
 function CampoCantidad({
+  renglon,
   valor,
   decimales,
   onCambio,
 }: {
+  renglon: string
   valor: number
   decimales: boolean
   onCambio: (cantidad: number) => void
@@ -1799,6 +1825,7 @@ function CampoCantidad({
 
   return (
     <input
+      data-renglon={renglon}
       type="text"
       inputMode={decimales ? 'decimal' : 'numeric'}
       value={texto}

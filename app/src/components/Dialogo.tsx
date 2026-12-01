@@ -39,6 +39,14 @@ interface BaseDialogo {
 
 interface Confirmacion extends BaseDialogo {
   clase: 'confirmar'
+  /**
+    Ni Enter ni F10 aceptan: hay que tocar el botón (o llegar con Tab).
+    Para lo que se está preguntando justamente porque puede ser un error
+    de tipeo, y la mano ya viene apretando esas teclas.
+  */
+  soloConBoton?: boolean
+  /** Texto del botón que no confirma. Por defecto "Cancelar". */
+  cancelar?: string
 }
 
 interface Pedido extends BaseDialogo {
@@ -146,18 +154,39 @@ function Ventana({ pendiente }: { pendiente: Pendiente }) {
     }
   }
 
+  const confirmacion = pendiente.pedido.clase === 'confirmar' ? pendiente.pedido : null
+  const soloConBoton = !!confirmacion?.soloConBoton
+
   // F10 acepta, como el botón: también para la pregunta que se abre al enviar a caja.
+  // Con `soloConBoton` se queda con la tecla igual, para que no le llegue a lo de atrás.
   useAtajo('F10', () => {
-    if (puedeAceptar) cerrar(true)
+    if (puedeAceptar && !soloConBoton) cerrar(true)
   })
+  // Y con F9, que en el mostrador volvería a abrir la misma pregunta.
+  useAtajo('F9', () => {}, soloConBoton)
 
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-tinta/40 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
+      // Un clic que no sea en un botón no le saca el cursor a la pregunta.
+      onMouseDown={(e) => {
+        if (soloConBoton && !(e.target as Element).closest('button')) e.preventDefault()
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') cerrar(false)
+        if (soloConBoton) {
+          // Tab gira entre los dos botones: si se escapa, Enter aprieta algo tapado.
+          if (e.key === 'Tab') {
+            e.preventDefault()
+            const botones = [...e.currentTarget.querySelectorAll('button')]
+            const actual = botones.indexOf(document.activeElement as HTMLButtonElement)
+            botones[(actual + 1) % botones.length]?.focus()
+          }
+          // Y Enter hace lo del botón que tiene el cursor: de entrada, no seguir.
+          return
+        }
         if (e.key === 'Enter' && puedeAceptar && !(e.target instanceof HTMLTextAreaElement)) {
           e.preventDefault()
           cerrar(true)
@@ -227,6 +256,12 @@ function Ventana({ pendiente }: { pendiente: Pendiente }) {
           </div>
         )}
 
+        {soloConBoton && (
+          <p className="mt-3 text-xs text-piedra-500">
+            Para seguir, tocá «{pedido.aceptar ?? 'Aceptar'}» (o Tab y Enter).
+          </p>
+        )}
+
         <div className="mt-5 flex justify-end gap-2">
           <button
             ref={(n) => {
@@ -235,7 +270,7 @@ function Ventana({ pendiente }: { pendiente: Pendiente }) {
             onClick={() => cerrar(false)}
             className="rounded-lg px-3.5 py-2 text-sm font-medium text-piedra-600 hover:bg-piedra-100"
           >
-            Cancelar
+            {confirmacion?.cancelar ?? 'Cancelar'}
           </button>
           <button
             onClick={() => cerrar(true)}

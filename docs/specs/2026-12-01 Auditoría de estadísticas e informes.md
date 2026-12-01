@@ -76,6 +76,9 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
    de `libroIva.ts` y la migración `20261201120000`, **aplicada el 01/12 con OK** tras pasar su
    prueba en la misma transacción (permisos sin cambios, sin datos de prueba). *Facturas emitidas* ya paginaba: el corte era sólo en las
    descargas para el contador.
-4. A decidir (recomendación): lo más vendido ordenado por importe; una fila «Tienda online» en Por
-   vendedor; en el mostrador, pedir confirmación ante cantidades o importes muy altos y pedir DNI
-   antes de cobrar desde $10.000.000.
+4. ✅ **Aviso en el mostrador, programado el 01/12 con OK** (en la 0.28.1): antes de cobrar, enviar a
+   caja, presupuestar o sacar la proforma, pregunta si algún renglón tiene 500 o más (unidades,
+   kilos o litros) o supera $2.000.000. Ni Enter ni F10 la aceptan. No cubre las correcciones de
+   cantidad en la caja ni los pedidos mayoristas.
+5. A decidir (recomendación): lo más vendido ordenado por importe; una fila «Tienda online» en Por
+   vendedor; pedir DNI antes de cobrar desde $10.000.000.
