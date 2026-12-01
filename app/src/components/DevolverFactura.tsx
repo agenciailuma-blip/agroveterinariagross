@@ -31,12 +31,14 @@ export default function DevolverFactura({ comprobanteId }: { comprobanteId: stri
   const { tienePermiso } = useAuth()
   const qc = useQueryClient()
   const { terminal } = useTerminal()
-  const puedeEmitir = tienePermiso('facturacion.emitir')
+  // Devolver emite la nota de crédito y anula: la base pide los dos permisos.
+  const puedeFacturar = tienePermiso('facturacion.emitir')
+  const puedeEmitir = puedeFacturar && tienePermiso('ventas.anular')
 
   const fila = useQuery({
     queryKey: ['comprobante-fila', comprobanteId],
     queryFn: () => comprobantePorId(comprobanteId),
-    enabled: puedeEmitir,
+    enabled: puedeFacturar,
   })
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null)
   const [parte, setParte] = useState<FilaComprobante | null>(null)
@@ -92,7 +94,11 @@ export default function DevolverFactura({ comprobanteId }: { comprobanteId: stri
   }
 
   const hayBotones = posibles.entera || posibles.parte || agrupadaConAlgo
-  if (!hayBotones && !aviso) return null
+  // Quien factura pero no puede anular no ve los botones: que sepa a quién pedírselo.
+  const queda = devolucionesPosibles(c, true)
+  const hayQueDevolver = queda.entera || queda.parte
+  const pedirleAUnEncargado = puedeFacturar && !puedeEmitir && hayQueDevolver
+  if (!hayBotones && !aviso && !pedirleAUnEncargado) return null
 
   return (
     <div className="mx-auto mb-4 max-w-[21cm] space-y-3 px-4 print:hidden">
@@ -132,6 +138,10 @@ export default function DevolverFactura({ comprobanteId }: { comprobanteId: stri
             </button>
           )}
         </div>
+      )}
+
+      {pedirleAUnEncargado && (
+        <p className="text-right text-xs text-piedra-500">Para devolver, pedile a un encargado.</p>
       )}
 
       {viendoVentas && (

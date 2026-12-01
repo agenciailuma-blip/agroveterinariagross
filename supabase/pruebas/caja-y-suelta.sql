@@ -160,7 +160,10 @@ begin
     'la vista no cuenta las sueltas más lo que se puede abrir');
 
   -- ─── 5. Lo que vuelve, vuelve suelto ───
+  -- anular_venta ya no se llama desde afuera: se prueba como dueño.
+  perform set_config('role', 'none', true);
   perform public.anular_venta(v3, 'Prueba de caja y suelta');
+  perform set_config('role', 'authenticated', true);
   perform pg_temp.comprobar(pg_temp.total(v_pastilla) = 30 and pg_temp.total(v_tableta) = 6
                             and pg_temp.total(v_caja) = 1,
     'anular la venta no devolvió las pastillas sueltas, o volvió a cerrar tabletas');

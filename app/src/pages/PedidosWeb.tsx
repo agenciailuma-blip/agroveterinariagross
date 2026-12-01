@@ -294,6 +294,8 @@ function FichaPedido({
 
   const puedeFacturar = tienePermiso('facturacion.emitir')
   const puedeCancelar = tienePermiso('ventas.anular')
+  // Con factura, cancelar o devolver emite la nota de crédito: la base pide también facturar.
+  const puedeConPermisos = puedeCancelar && (!p.comprobante_id || puedeFacturar)
   const puedeRemitir = tienePermiso('facturacion.no_fiscal_emitir')
 
   const reintegros = useQuery({
@@ -620,12 +622,12 @@ function FichaPedido({
             Entregado
           </button>
         )}
-        {acciones.devolver && (
+        {acciones.devolver && puedeConPermisos && (
           <button onClick={() => setDevolviendo(true)} disabled={ocupado} className={boton.secundario}>
             Registrar devolución
           </button>
         )}
-        {acciones.cancelar && puedeCancelar && (
+        {acciones.cancelar && puedeConPermisos && (
           <button onClick={alCancelar} disabled={ocupado} className={`${boton.suave} ml-auto`}>
             Cancelar pedido
           </button>

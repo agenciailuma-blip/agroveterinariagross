@@ -620,14 +620,6 @@ export async function descartarVentaEnCaja(ventaId: string, motivo: string) {
   if (error) throw new Error(error.message)
 }
 
-export async function anular(ventaId: string, motivo: string) {
-  const { error } = await supabase.rpc('anular_venta', {
-    p_venta_id: ventaId,
-    p_motivo: motivo,
-  })
-  if (error) throw new Error(error.message)
-}
-
 export interface ResultadoCierre {
   esperado: number
   declarado: number

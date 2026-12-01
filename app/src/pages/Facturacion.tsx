@@ -60,6 +60,8 @@ export default function Facturacion() {
 
   const puedeVer = tienePermiso('facturacion.ver')
   const puedeEmitir = tienePermiso('facturacion.emitir')
+  // Devolver una factura: emite la nota de crédito y anula, y la base pide los dos permisos.
+  const puedeAnular = tienePermiso('ventas.anular')
   const puedeContingencia = tienePermiso('facturacion.contingencia')
 
   // Mismo queryKey que el panel: React Query lo trae una sola vez.
@@ -405,6 +407,7 @@ export default function Facturacion() {
                 key={c.id}
                 c={c}
                 puedeEmitir={puedeEmitir}
+                puedeAnular={puedeAnular}
                 puedeContingencia={puedeContingencia && hayCaea}
                 trabajando={trabajando}
                 reintentando={reintentar.isPending && reintentar.variables === c.id}
@@ -501,6 +504,7 @@ const AVISO_VENTANA: Record<Exclude<VentanaCae, null | 'en_plazo'>, { texto: str
 function Fila({
   c,
   puedeEmitir,
+  puedeAnular,
   puedeContingencia,
   trabajando,
   reintentando,
@@ -512,6 +516,7 @@ function Fila({
 }: {
   c: FilaComprobante
   puedeEmitir: boolean
+  puedeAnular: boolean
   puedeContingencia: boolean
   trabajando: boolean
   reintentando: boolean
@@ -525,7 +530,7 @@ function Fila({
   const ventana = c.ventana_cae && c.ventana_cae !== 'en_plazo' ? AVISO_VENTANA[c.ventana_cae] : null
 
   // Las reglas, en facturacion.ts: las comparte con la vista del comprobante.
-  const posibles = devolucionesPosibles(c, puedeEmitir)
+  const posibles = devolucionesPosibles(c, puedeEmitir && puedeAnular)
   const puedeDevolver = posibles.entera
   const puedeDevolverParte = posibles.parte
   const esAgrupada = posibles.agrupada
@@ -635,7 +640,7 @@ function Fila({
             Devolver
           </button>
         )}
-        {esAgrupada && puedeEmitir && c.estado === 'autorizado' && (
+        {esAgrupada && puedeEmitir && puedeAnular && c.estado === 'autorizado' && (
           <button
             onClick={onVerVentas}
             disabled={trabajando}
@@ -643,6 +648,9 @@ function Fila({
           >
             Ver ventas
           </button>
+        )}
+        {puedeEmitir && !puedeAnular && (devolucionesPosibles(c, true).entera || devolucionesPosibles(c, true).parte) && (
+          <span className="text-xs text-piedra-400">Para devolver, pedile a un encargado.</span>
         )}
         {puedeDevolverParte && (
           <button

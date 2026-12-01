@@ -194,7 +194,10 @@ begin
   end;
 
   -- ─── 3. Se anula la venta: el cheque que está en la cartera vuelve al cliente ───
+  -- anular_venta ya no se llama desde afuera: se prueba como dueño.
+  perform set_config('role', 'none', true);
   perform public.anular_venta(v2, 'Prueba de cheques');
+  perform set_config('role', 'authenticated', true);
   perform pg_temp.comprobar((select estado = 'devuelto' from public.cheque where id = v_ch.id),
     'anular la venta no devolvió el cheque');
 
