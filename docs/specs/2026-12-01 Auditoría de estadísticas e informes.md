@@ -1,7 +1,7 @@
 ---
 tags: [spec]
 fecha: 2026-12-01
-estado: arreglos 1 a 4 programados; falta aplicar y publicar
+estado: arreglos 1 a 4 hechos y base aplicada; falta publicar la 0.28.1
 ---
 
 # Auditoría de estadísticas e informes
@@ -70,8 +70,8 @@ de cuenta corriente contra su libro y contra Reportes → Cuenta corriente; día
    y la factura B siguió numerando (55759).
 2. Con OK: anular los pedidos web de prueba confirmados.
 3. Arreglos 1 a 4, **programados el 01/12** (versión 0.28.1): `todasLasFilas` en las tres descargas
-   de `libroIva.ts` y la migración `20261201120000`. Validada en modo lectura contra la base; falta
-   correr su prueba y aplicarla, con OK. *Facturas emitidas* ya paginaba: el corte era sólo en las
+   de `libroIva.ts` y la migración `20261201120000`, **aplicada el 01/12 con OK** tras pasar su
+   prueba en la misma transacción (permisos sin cambios, sin datos de prueba). *Facturas emitidas* ya paginaba: el corte era sólo en las
    descargas para el contador.
 4. A decidir (recomendación): lo más vendido ordenado por importe; una fila «Tienda online» en Por
    vendedor; en el mostrador, pedir confirmación ante cantidades o importes muy altos y pedir DNI

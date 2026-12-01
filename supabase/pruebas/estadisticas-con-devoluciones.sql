@@ -76,12 +76,12 @@ begin
   foreach v_k in array array['vendido', 'unidades'] loop
     execute c_cli into a using e0, v_venta.cliente_id::text, v_k;
     execute c_cli into b using e1, v_venta.cliente_id::text, v_k;
-    if a - b <> case v_k when 'vendido' then v_dev else 1 end then
+    if a - b <> (case v_k when 'vendido' then v_dev else 1 end) then
       raise exception 'FALLA: mayorista restó % de % del cliente', a - b, v_k;
     end if;
     execute c_prod into a using e0, v_venta.cliente_id::text, v_linea.producto_id::text, v_k;
     execute c_prod into b using e1, v_venta.cliente_id::text, v_linea.producto_id::text, v_k;
-    if a - b <> case v_k when 'vendido' then v_dev else 1 end then
+    if a - b <> (case v_k when 'vendido' then v_dev else 1 end) then
       raise exception 'FALLA: mayorista restó % de % del producto', a - b, v_k;
     end if;
   end loop;
