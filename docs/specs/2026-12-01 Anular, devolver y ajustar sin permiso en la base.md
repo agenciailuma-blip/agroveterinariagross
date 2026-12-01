@@ -1,7 +1,7 @@
 ---
 tags: [spec]
 fecha: 2026-12-01
-estado: programado (0.28.5); falta aplicar la base y publicar
+estado: base aplicada el 01/12; falta publicar la 0.28.5
 ---
 
 # Anular, devolver y ajustar: el permiso sólo está en la pantalla
