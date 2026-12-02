@@ -8,6 +8,9 @@ import type { Terminal } from '@/lib/terminal'
   la PC de la caja entra con un usuario Vendedor, así que para ese rol
   manda el puesto de la computadora. Los demás siguen en el Inicio.
 
+  Desde el 02/12 vale siempre, no sólo al abrir: para quien tiene destino
+  acá, el Inicio desaparece del menú y su dirección lo manda a su pantalla.
+
   El permiso se mira igual: los roles se pueden editar desde Usuarios.
   null es «quedarse en el Inicio».
 */

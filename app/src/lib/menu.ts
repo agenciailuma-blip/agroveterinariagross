@@ -225,12 +225,17 @@ export const SECCIONES: Seccion[] = [
 export interface Contexto {
   tienePermiso: (permiso: string) => boolean
   variosDepositos: boolean
+  /* Vendedor y Cajero no ven el Inicio: el sistema los manda siempre a su pantalla. */
+  sinInicio?: boolean
 }
 
 /** Las pestañas de una sección que esta persona puede ver, hoy. */
 export function pestanasVisibles(s: Seccion, c: Contexto): Pestana[] {
   return s.pestanas.filter(
-    (p) => puedeAbrir(p, c) && (!p.conVariosDepositos || c.variosDepositos),
+    (p) =>
+      puedeAbrir(p, c) &&
+      (!p.conVariosDepositos || c.variosDepositos) &&
+      !(p.a === '/' && c.sinInicio),
   )
 }
 

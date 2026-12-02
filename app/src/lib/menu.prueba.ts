@@ -47,6 +47,12 @@ describe('a qué sección pertenece cada dirección', () => {
     expect(seccionDe('/clientes/importar')?.seccion.id).toBe('clientes')
   })
 
+  it('sin Inicio para Vendedor y Cajero; el resto lo sigue viendo', () => {
+    expect(pestanasVisibles(seccion('inicio'), { ...todo, sinInicio: true })).toEqual([])
+    expect(destinoDe(seccion('inicio'), { ...todo, sinInicio: true }, null)).toBeNull()
+    expect(destinoDe(seccion('inicio'), todo, null)).toBe('/')
+  })
+
   it('el Inicio, sólo con la dirección exacta', () => {
     expect(seccionDe('/')?.seccion.id).toBe('inicio')
     expect(seccionDe('/algo-que-no-existe')).toBeNull()

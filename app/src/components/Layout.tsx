@@ -9,6 +9,8 @@ import AvisoBaseBloqueada from '@/components/AvisoBaseBloqueada'
 import { AvisoPuestoRepetido } from '@/components/PuestoDeEstaPc'
 import { InformeDeEstaPc } from '@/components/EstadoDeLasPc'
 import { useAuth } from '@/auth/AuthProvider'
+import { pantallaInicial } from '@/lib/pantallaInicial'
+import { puestoGuardado } from '@/lib/terminal'
 import { IndicadorConexion } from '@/components/IndicadorConexion'
 import { TeclaAtajo, useAtajosGlobales } from '@/components/Atajos'
 import {
@@ -27,7 +29,7 @@ import type { Contexto, Pestana } from '@/lib/menu'
   Stock y Configuración, así que no suma un viaje.
 */
 function useContextoMenu(): Contexto {
-  const { tienePermiso } = useAuth()
+  const { perfil, tienePermiso } = useAuth()
   const depositos = useQuery({
     queryKey: ['depositos'],
     queryFn: listarDepositos,
@@ -36,6 +38,7 @@ function useContextoMenu(): Contexto {
   return {
     tienePermiso,
     variosDepositos: (depositos.data ?? []).filter((d) => d.activo).length > 1,
+    sinInicio: pantallaInicial(perfil?.rol ?? '', puestoGuardado()?.tipo, tienePermiso) !== null,
   }
 }
 

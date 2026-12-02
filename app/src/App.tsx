@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from '@/auth/AuthProvider'
@@ -156,16 +156,11 @@ function Ruteo() {
 function Rutas() {
   const { perfil, tienePermiso } = useAuth()
   /*
-    Sólo al abrir el sistema o al ingresar: después, tocar «Inicio» en el
-    menú muestra el Inicio como siempre.
+    Vendedor y Cajero no tienen Inicio (pedido del 02/12): ni en el menú ni
+    por la dirección. Cualquier camino que lleve al Inicio —abrir el
+    sistema, ingresar, el logo, una dirección vieja— los deja en su pantalla.
   */
-  const [recienAbierto, setRecienAbierto] = useState(true)
-  // En transición, como el salto del <Navigate>: si no, React apaga la marca
-  // antes de cambiar de pantalla y el Inicio alcanza a montarse y a consultar.
-  useEffect(() => startTransition(() => setRecienAbierto(false)), [])
-  const destino = recienAbierto
-    ? pantallaInicial(perfil?.rol ?? '', puestoGuardado()?.tipo, tienePermiso)
-    : null
+  const destino = pantallaInicial(perfil?.rol ?? '', puestoGuardado()?.tipo, tienePermiso)
 
   return (
     <Routes>
