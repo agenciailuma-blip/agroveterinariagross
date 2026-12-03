@@ -49,6 +49,9 @@ export interface DatosParticipante {
   whatsapp: string
   mascota: Mascota | ''
   edad: EdadMascota | ''
+  /** Qué come hoy la mascota, como lo escriba la persona. */
+  alimento: string
+  /** Si acepta que Gross la contacte. Optativo: sin tildar, juega igual. */
   consentimiento: boolean
 }
 
@@ -113,8 +116,12 @@ export function faltaEnDatos(d: DatosParticipante): string | null {
       ? 'Parece que sobra algo: escribí la característica y el número, sin el 0 ni el 15.'
       : 'Revisá el WhatsApp: característica y número, sin el 0 ni el 15 (10 números).'
   }
-  if (!d.consentimiento) return 'Para participar, marcá la casilla del aviso.'
   return null
+}
+
+/** El alimento: una línea, no puede ir vacía. */
+export function faltaEnAlimento(texto: string): string | null {
+  return texto.trim() ? null : 'Contanos qué come, aunque sea la marca.'
 }
 
 export function esCorrecta(p: Pregunta, respuesta: number): boolean {

@@ -46,6 +46,9 @@ export interface Participacion {
   whatsapp: string
   mascota: Mascota
   edad: EdadMascota
+  alimento: string
+  /** false: no quiere que lo contacten. */
+  consentimiento: boolean
   aciertos: number
   preguntas: number
   codigo: string
@@ -102,7 +105,7 @@ export async function listarParticipaciones(triviaId: string): Promise<Participa
   return todasLasFilas<Participacion>((d, h) =>
     supabase
       .from('promo_participacion')
-      .select('id, trivia_id, nombre, localidad, whatsapp, mascota, edad, aciertos, preguntas, codigo, premio, creado_en, entregado_en')
+      .select('id, trivia_id, nombre, localidad, whatsapp, mascota, edad, alimento, consentimiento, aciertos, preguntas, codigo, premio, creado_en, entregado_en')
       .eq('trivia_id', triviaId)
       .order('creado_en', { ascending: false })
       .order('id')

@@ -79,11 +79,16 @@ Una vista previa muestra la trivia como la ve el participante, sin guardar nada.
 - Las ilustraciones del revés se dibujan en SVG dentro del sistema (livianas, se ven nítidas en
   cualquier pantalla).
 
+## Después de la primera prueba (03/12)
+
+- Pantalla nueva después de la edad: «¿Qué alimento le das?», texto libre de una línea, obligatorio.
+- El premio es optativo (puede ir escrito en la imagen de la cara).
+
 ## Decisiones (aprobadas las seis el 03/12)
 
 1. **Una participación por WhatsApp en cada trivia.** Si alguien repite, ve su premio de antes en
    vez de jugar de nuevo. *Recomendado.*
-2. **Aviso de datos personales:** una casilla obligatoria en Datos 1 («Acepto que Agroveterinaria
+2. **Aviso de datos personales** *(cambiado el 03/12: la casilla es optativa; sin tildar juega igual y queda marcado «No quiere contacto»)*: una casilla obligatoria en Datos 1 («Acepto que Agroveterinaria
    Gross me contacte por WhatsApp») con un enlace a un texto corto de privacidad. *Recomendado: lo
    pide la ley de datos personales y sirve para usar la lista después.*
 3. **Entrega del premio:** código en pantalla + botón «Entregado» en el sistema, sin tocar el

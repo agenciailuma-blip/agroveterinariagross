@@ -3,6 +3,7 @@ import {
   cambiarTipo,
   contarAciertos,
   enlaceWhatsapp,
+  faltaEnAlimento,
   faltaEnDatos,
   faltaEnPregunta,
   normalizarWhatsapp,
@@ -41,7 +42,7 @@ describe('el WhatsApp', () => {
 })
 
 describe('los datos de la persona', () => {
-  const bien = { nombre: 'Ana', localidad: 'Oberá', whatsapp: '3755 123456', mascota: '' as const, edad: '' as const, consentimiento: true }
+  const bien = { nombre: 'Ana', localidad: 'Oberá', whatsapp: '3755 123456', mascota: '' as const, edad: '' as const, alimento: '', consentimiento: true }
   it('con todo, sigue', () => expect(faltaEnDatos(bien)).toBeNull())
   it('pide nombre, localidad, un WhatsApp creíble y la casilla', () => {
     expect(faltaEnDatos({ ...bien, nombre: ' ' })).toMatch(/nombre/)
@@ -50,7 +51,9 @@ describe('los datos de la persona', () => {
     expect(faltaEnDatos({ ...bien, whatsapp: '3755 15 123456' })).toMatch(/sobra/)
     expect(faltaEnDatos({ ...bien, whatsapp: '+54 9 3755 123456' })).toBeNull()
     expect(faltaEnDatos({ ...bien, whatsapp: '+595 981 123456' })).toBeNull()
-    expect(faltaEnDatos({ ...bien, consentimiento: false })).toMatch(/casilla/)
+    expect(faltaEnDatos({ ...bien, consentimiento: false })).toBeNull()
+    expect(faltaEnAlimento('  ')).toMatch(/come/)
+    expect(faltaEnAlimento('Balanceado de cachorro')).toBeNull()
   })
 })
 

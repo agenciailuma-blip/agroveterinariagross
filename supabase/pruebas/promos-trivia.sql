@@ -85,6 +85,11 @@ begin
   end;
   v_hechos := v_hechos || ' validaciones';
 
+  perform public.guardar_promo_trivia(v_id, jsonb_set(v_trivia, '{premio}', '""'));
+  if (select premio from public.promo_trivia where id = v_id) <> '' then
+    raise exception 'FALLA: el premio vacío no quedó vacío';
+  end if;
+  v_hechos := v_hechos || ' premio-vacio';
   perform public.guardar_promo_trivia(v_id, v_trivia);
   v_r := public.promo_trivia_publica(upper(v_slug));
   if v_r is null or json_array_length(v_r->'preguntas') <> 2 then
@@ -95,15 +100,15 @@ begin
   -- Participar: datos incompletos, no.
   begin
     perform public.promo_trivia_participar(v_slug, jsonb_build_object(
-      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 123456', 'mascota', 'perro', 'edad', 'adulto',
-      'consentimiento', false, 'respuestas', jsonb_build_array(1, 2)));
-    raise exception 'FALLA: participó sin aceptar el aviso';
+      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 123456', 'mascota', 'perro', 'edad', 'adulto', 'alimento', 'Balanceado',
+      'consentimiento', true, 'respuestas', jsonb_build_array(1, 2)) - 'alimento');
+    raise exception 'FALLA: participó sin decir qué come';
   exception when others then
     if sqlerrm like 'FALLA%' then raise; end if;
   end;
   begin
     perform public.promo_trivia_participar(v_slug, jsonb_build_object(
-      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 123456', 'mascota', 'perro', 'edad', 'adulto',
+      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 123456', 'mascota', 'perro', 'edad', 'adulto', 'alimento', 'Balanceado',
       'consentimiento', true, 'respuestas', jsonb_build_array(1)));
     raise exception 'FALLA: participó con respuestas de menos';
   exception when others then
@@ -112,7 +117,7 @@ begin
 
   begin
     perform public.promo_trivia_participar(v_slug, jsonb_build_object(
-      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 15 123456', 'mascota', 'perro', 'edad', 'adulto',
+      'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '3755 15 123456', 'mascota', 'perro', 'edad', 'adulto', 'alimento', 'Balanceado',
       'consentimiento', true, 'respuestas', jsonb_build_array(1, 0)));
     raise exception 'FALLA: entró un WhatsApp con el 15';
   exception when others then
@@ -120,13 +125,14 @@ begin
   end;
 
   v_r := public.promo_trivia_participar(v_slug, jsonb_build_object(
-    'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '03755 123456', 'mascota', 'perro', 'edad', 'adulto',
-    'consentimiento', true, 'respuestas', jsonb_build_array(1, 0)));
+    'nombre', 'Ana', 'localidad', 'Oberá', 'whatsapp', '03755 123456', 'mascota', 'perro', 'edad', 'adulto', 'alimento', 'Balanceado',
+    'consentimiento', false, 'respuestas', jsonb_build_array(1, 0)));
   if (v_r->>'ya_participaste')::boolean or v_r->>'codigo' !~ '^GROSS-[A-Z0-9]{6}$' then
     raise exception 'FALLA: no dio código (%)', v_r;
   end if;
   select * into v_part from public.promo_participacion where codigo = v_r->>'codigo';
-  if v_part.whatsapp <> '3755123456' or v_part.aciertos <> 1 or v_part.preguntas <> 2 then
+  if v_part.whatsapp <> '3755123456' or v_part.aciertos <> 1 or v_part.preguntas <> 2
+     or v_part.consentimiento or v_part.alimento <> 'Balanceado' then
     raise exception 'FALLA: guardó mal (whatsapp %, aciertos %)', v_part.whatsapp, v_part.aciertos;
   end if;
   v_hechos := v_hechos || ' participar';
@@ -134,7 +140,7 @@ begin
   -- El mismo WhatsApp con otro nombre: no le da el código de Ana.
   begin
     perform public.promo_trivia_participar(v_slug, jsonb_build_object(
-      'nombre', 'Otra', 'localidad', 'Posadas', 'whatsapp', '3755123456', 'mascota', 'gato', 'edad', 'senior',
+      'nombre', 'Otra', 'localidad', 'Posadas', 'whatsapp', '3755123456', 'mascota', 'gato', 'edad', 'senior', 'alimento', 'Casera',
       'consentimiento', true, 'respuestas', jsonb_build_array(1, 2)));
     raise exception 'FALLA: con otro nombre dio el código de otra persona';
   exception when others then
@@ -150,7 +156,7 @@ begin
 
   -- El mismo WhatsApp escrito de otra forma, y el mismo nombre: su premio de antes.
   v_r2 := public.promo_trivia_participar(v_slug, jsonb_build_object(
-    'nombre', 'ANA maría', 'localidad', 'Posadas', 'whatsapp', '+54 9 3755 12-3456', 'mascota', 'gato', 'edad', 'senior',
+    'nombre', 'ANA maría', 'localidad', 'Posadas', 'whatsapp', '+54 9 3755 12-3456', 'mascota', 'gato', 'edad', 'senior', 'alimento', 'Casera',
     'consentimiento', true, 'respuestas', jsonb_build_array(1, 2)));
   if not (v_r2->>'ya_participaste')::boolean or v_r2->>'codigo' <> v_r->>'codigo' then
     raise exception 'FALLA: dejó participar dos veces (%)', v_r2;
@@ -186,7 +192,7 @@ begin
   end if;
   begin
     perform public.promo_trivia_participar(v_slug, jsonb_build_object(
-      'nombre', 'Beto', 'localidad', 'Oberá', 'whatsapp', '3755 654321', 'mascota', 'perro', 'edad', 'adulto',
+      'nombre', 'Beto', 'localidad', 'Oberá', 'whatsapp', '3755 654321', 'mascota', 'perro', 'edad', 'adulto', 'alimento', 'Balanceado',
       'consentimiento', true, 'respuestas', jsonb_build_array(1, 2)));
     raise exception 'FALLA: se pudo jugar una cerrada';
   exception when others then

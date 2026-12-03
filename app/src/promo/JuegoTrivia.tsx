@@ -5,6 +5,7 @@ import {
   EDADES,
   caraDe,
   esCorrecta,
+  faltaEnAlimento,
   faltaEnDatos,
   letraDe,
   opcionesDe,
@@ -30,9 +31,9 @@ import './promo.css'
   ─────────────────────────────────────────────────────────────
 */
 
-type Paso = 'portada' | 'datos' | 'mascota' | 'edad' | 'pregunta' | 'final' | 'premio'
+type Paso = 'portada' | 'datos' | 'mascota' | 'edad' | 'alimento' | 'pregunta' | 'final' | 'premio'
 
-const DATOS_VACIOS: DatosParticipante = { nombre: '', localidad: '', whatsapp: '', mascota: '', edad: '', consentimiento: false }
+const DATOS_VACIOS: DatosParticipante = { nombre: '', localidad: '', whatsapp: '', mascota: '', edad: '', alimento: '', consentimiento: false }
 
 const SUBTITULO_EDAD: Record<EdadMascota, string> = {
   cachorro: 'hasta 1 año',
@@ -86,9 +87,9 @@ export default function JuegoTrivia({ trivia, conexion }: { trivia: TriviaPublic
   const [revelado, setRevelado] = useState(false)
 
   const preguntas = trivia.preguntas
-  const totalPasos = 4 + preguntas.length
-  const pasoActual =
-    paso === 'portada' ? 0 : paso === 'datos' ? 1 : paso === 'mascota' ? 2 : paso === 'edad' ? 3 : paso === 'pregunta' ? 4 + indice : totalPasos
+  const totalPasos = 5 + preguntas.length
+  const ORDEN: Partial<Record<Paso, number>> = { portada: 0, datos: 1, mascota: 2, edad: 3, alimento: 4 }
+  const pasoActual = paso === 'pregunta' ? 5 + indice : ORDEN[paso] ?? totalPasos
   const imagen = caraDe(trivia)
 
   const enviar = useCallback(
@@ -142,15 +143,23 @@ export default function JuegoTrivia({ trivia, conexion }: { trivia: TriviaPublic
 
   function elegirEdad(e: EdadMascota) {
     setDatos((d) => ({ ...d, edad: e }))
-    window.setTimeout(() => {
-      if (preguntas.length) {
-        setIndice(0)
-        setPaso('pregunta')
-      } else {
-        setPaso('final')
-        void enviar([])
-      }
-    }, 220)
+    window.setTimeout(() => setPaso('alimento'), 220)
+  }
+
+  function seguirDeAlimento() {
+    const falta = faltaEnAlimento(datos.alimento)
+    if (falta) {
+      setError(falta)
+      return
+    }
+    setError(null)
+    if (preguntas.length) {
+      setIndice(0)
+      setPaso('pregunta')
+    } else {
+      setPaso('final')
+      void enviar([])
+    }
   }
 
   function responder(i: number) {
@@ -169,7 +178,7 @@ export default function JuegoTrivia({ trivia, conexion }: { trivia: TriviaPublic
     }
   }
 
-  const volverA: Partial<Record<Paso, Paso>> = { datos: 'portada', mascota: 'datos', edad: 'mascota' }
+  const volverA: Partial<Record<Paso, Paso>> = { datos: 'portada', mascota: 'datos', edad: 'mascota', alimento: 'edad' }
   const anterior = volverA[paso]
 
   const cabecera = (
@@ -325,6 +334,42 @@ export default function JuegoTrivia({ trivia, conexion }: { trivia: TriviaPublic
             ))}
           </div>
         </div>
+      </div>
+    )
+  }
+
+  if (paso === 'alimento') {
+    return (
+      <div className="pr-raiz">
+        {cabecera}
+        <form
+          className="pr-tarjeta"
+          onSubmit={(e) => {
+            e.preventDefault()
+            seguirDeAlimento()
+          }}
+          noValidate
+        >
+          <h1 className="pr-titulo">¿Qué alimento le das?</h1>
+          <label className="pr-etiqueta" htmlFor="pr-alimento">Lo que come hoy tu mascota</label>
+          <input
+            id="pr-alimento"
+            className="pr-campo"
+            value={datos.alimento}
+            onChange={(e) => {
+              setDatos((d) => ({ ...d, alimento: e.target.value }))
+              setError(null)
+            }}
+            placeholder="Marca y tipo, si te acordás"
+            autoComplete="off"
+            maxLength={120}
+            autoFocus
+          />
+          {error && <p className="pr-error" role="alert">{error}</p>}
+          <button type="submit" className="pr-boton" style={{ marginTop: 8 }}>
+            Siguiente
+          </button>
+        </form>
       </div>
     )
   }

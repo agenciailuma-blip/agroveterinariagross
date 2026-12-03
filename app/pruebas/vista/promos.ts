@@ -58,6 +58,8 @@ const participaciones = Array.from({ length: 63 }, (_, i) => ({
   whatsapp: `3755${String(100000 + i * 7919).slice(0, 6)}`,
   mascota: ['perro', 'gato', 'otro'][i % 3],
   edad: ['cachorro', 'adulto', 'senior'][i % 3],
+  alimento: ['Balanceado de cachorro razas medianas', 'Comida casera', 'Alimento para gatos castrados'][i % 3],
+  consentimiento: i % 5 !== 0,
   aciertos: i % 3,
   preguntas: 2,
   codigo: `GROSS-${(1000 + i * 37).toString(36).toUpperCase().padStart(4, 'X')}`,

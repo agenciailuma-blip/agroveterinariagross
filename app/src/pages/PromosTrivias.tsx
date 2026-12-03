@@ -730,6 +730,7 @@ function Participantes({ triviaId, nombre }: { triviaId: string; nombre: string 
       (p) =>
         p.nombre.toLowerCase().includes(q) ||
         p.localidad.toLowerCase().includes(q) ||
+        p.alimento.toLowerCase().includes(q) ||
         p.codigo.toLowerCase().includes(q) ||
         (digitos.length >= 3 && p.whatsapp.includes(digitos)),
     )
@@ -758,6 +759,8 @@ function Participantes({ triviaId, nombre }: { triviaId: string; nombre: string 
         { titulo: 'WhatsApp', ancho: 15 },
         { titulo: 'Mascota', ancho: 10 },
         { titulo: 'Edad', ancho: 10 },
+        { titulo: 'Alimento', ancho: 28 },
+        { titulo: 'Acepta contacto', ancho: 9 },
         { titulo: 'Aciertos', tipo: 'numero', ancho: 9 },
         { titulo: 'Preguntas', tipo: 'numero', ancho: 9 },
         { titulo: 'Código', ancho: 13 },
@@ -771,6 +774,8 @@ function Participantes({ triviaId, nombre }: { triviaId: string; nombre: string 
         whatsappLegible(p.whatsapp),
         MASCOTAS[p.mascota],
         EDADES[p.edad],
+        p.alimento,
+        p.consentimiento ? 'Sí' : 'No',
         p.aciertos,
         p.preguntas,
         p.codigo,
@@ -857,6 +862,7 @@ function FilaParticipante({ p, ocupado, alEntregar }: { p: Participacion; ocupad
       <td className="min-w-0 px-3 py-2.5">
         <span className="block truncate font-medium text-tinta">{p.nombre}</span>
         <span className="block truncate text-xs text-piedra-600">{p.localidad}</span>
+        {p.consentimiento ? (
         <a
           href={enlaceWhatsapp(p.whatsapp)}
           target="_blank"
@@ -869,14 +875,21 @@ function FilaParticipante({ p, ocupado, alEntregar }: { p: Participacion; ocupad
           </svg>
           {whatsappLegible(p.whatsapp)}
         </a>
+        ) : (
+          <span className="block text-xs text-piedra-600">
+            {whatsappLegible(p.whatsapp)} · <span className="font-medium text-[#a8550f]">No quiere contacto</span>
+          </span>
+        )}
         <span className="block text-xs text-piedra-500 lg:hidden">
           {MASCOTAS[p.mascota]} · {EDADES[p.edad]}
           <span className="md:hidden"> · {p.codigo}</span>
         </span>
+        {p.alimento && <span className="block break-words text-xs text-piedra-500 lg:hidden">Come: {p.alimento}</span>}
         <span className="block text-xs text-piedra-500 xl:hidden">{fechaCorta(p.creado_en)}</span>
       </td>
       <td className="hidden px-3 py-2.5 lg:table-cell">
         {MASCOTAS[p.mascota]} · {EDADES[p.edad]}
+        {p.alimento && <span className="block max-w-56 break-words text-xs text-piedra-500">{p.alimento}</span>}
       </td>
       <td className="hidden px-3 py-2.5 text-right tabular-nums sm:table-cell">
         {p.aciertos} de {p.preguntas}
