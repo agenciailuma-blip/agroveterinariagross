@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { compararValores } from '@/lib/orden'
 import type { EstadoStock } from '@/lib/tipos'
 import { definirColchonTienda, definirSoloConsultar, definirVentaOnline, estadoEnTienda } from '@/lib/api/ventaOnline'
 import type { EstadoEnTienda } from '@/lib/api/ventaOnline'
@@ -216,8 +217,10 @@ export async function listarProductos(
         : columnas,
       { count: 'exact' },
     )
-    .order('revisado_en', { ascending: true, nullsFirst: true })
+    // Alfabético (Lucas, 03/12). Antes iban primero los sin revisar y lo
+    // recién guardado se iba al fondo; para ver sólo esos está el filtro.
     .order('nombre_interno')
+    .order('codigo')
     .limit(LIMITE_LISTADO)
 
   if (texto) {
@@ -238,7 +241,10 @@ export async function listarProductos(
   const { data, error, count } = await q
   if (error) throw new Error(error.message)
   const filas = ((data ?? []) as unknown as (FilaListado & { web?: unknown })[]).map(({ web: _web, ...f }) => f)
-  return { filas: filas as FilaListado[], total: count ?? 0, limite: LIMITE_LISTADO }
+  // La base pone primero los nombres con dos espacios; acá se reordena
+  // sin mirarlos, igual que el buscador del mostrador.
+  const ordenadas = (filas as FilaListado[]).sort((a, b) => compararValores(a.nombre_interno, b.nombre_interno))
+  return { filas: ordenadas, total: count ?? 0, limite: LIMITE_LISTADO }
 }
 
 export async function contarAvance() {

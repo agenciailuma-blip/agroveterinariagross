@@ -15,6 +15,11 @@ describe('siguienteOrden', () => {
 })
 
 describe('compararValores', () => {
+  it('los espacios de más no cambian el orden', () => {
+    expect(compararValores('PEDIGREE  SOBRE CACHORRO', 'PEDIGREE AD x 1,5kg')).toBeGreaterThan(0)
+    expect(compararValores('PEDIGREE  SOBRE CACHORRO', 'PEDIGREE SOBRE CARNE')).toBeLessThan(0)
+  })
+
   it('nombres sin importar mayúsculas ni acentos', () => {
     const nombres = ['benítez', 'ÁLVAREZ', 'alvarez', 'Ñandú', 'nuñez', 'Zárate']
     expect([...nombres].sort(compararValores)).toEqual(['ÁLVAREZ', 'alvarez', 'benítez', 'nuñez', 'Ñandú', 'Zárate'])

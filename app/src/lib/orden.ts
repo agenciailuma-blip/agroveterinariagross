@@ -78,7 +78,13 @@ export function compararValores(a: Valor, b: Valor): number {
   const ca = aComparable(a)
   const cb = aComparable(b)
   if (typeof ca === 'number' && typeof cb === 'number') return ca - cb
-  return intl.compare(String(ca), String(cb))
+  // Los espacios de más no cuentan: «PEDIGREE  SOBRE» (dos espacios) se
+  // ve igual que los demás y tiene que quedar entre ellos (Lucas, 03/12).
+  return intl.compare(sinEspaciosDeMas(String(ca)), sinEspaciosDeMas(String(cb)))
+}
+
+function sinEspaciosDeMas(t: string) {
+  return t.trim().replace(/\s+/g, ' ')
 }
 
 /**
