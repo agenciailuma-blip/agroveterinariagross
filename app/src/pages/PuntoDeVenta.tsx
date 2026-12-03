@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { esPrecioAConvenir } from '@/lib/api/remitoInterno'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { enCastellano } from '@/lib/errores'
@@ -293,6 +293,25 @@ export default function PuntoDeVenta() {
     [resultados.data, debounced],
   )
   const flechasProductos = useListaConFlechas(encontrados, (p) => void agregar(p))
+
+  /*
+    Pedido de Lucas del 03/12: la lista de resultados llega hasta el
+    fondo de la pantalla en vez de cortar a los 320 px y dejar el
+    blanco abajo. Se mide desde donde empieza la lista.
+  */
+  const listaVisible = debounced.length >= 2 && !buscaPresupuesto
+  const [altoLista, setAltoLista] = useState<number>()
+  useLayoutEffect(() => {
+    if (!listaVisible) return
+    const medir = () => {
+      const el = flechasProductos.lista.current
+      if (!el) return
+      setAltoLista(Math.max(240, window.innerHeight - el.getBoundingClientRect().top - 16))
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [listaVisible, flechasProductos.lista])
   useEscribirEnElBuscador(busqueda)
   // El que se ve en la columna derecha mientras la lista está abierta.
   const marcadoEnLaLista =
@@ -1187,11 +1206,12 @@ export default function PuntoDeVenta() {
             </div>
           )}
 
-          {debounced.length >= 2 && !buscaPresupuesto && (
+          {listaVisible && (
             <div
               ref={(el) => {
                 flechasProductos.lista.current = el
               }}
+              style={altoLista ? { maxHeight: altoLista } : undefined}
               className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-y-auto rounded-xl bg-white shadow-lg ring-1 ring-borde"
             >
               {resultados.isPending && (

@@ -53,7 +53,16 @@ describe('el orden', () => {
   })
 
   it('a igual parecido, por nombre', () => {
-    expect(buscar(catalogo, 'shampoo')).toEqual(['SHAMPOO  TRADIC PULG', 'SHAMPOO NEUTRO'])
+    expect(buscar(catalogo, 'shampoo')).toEqual(['SHAMPOO NEUTRO', 'SHAMPOO  TRADIC PULG'])
+  })
+
+  it('los espacios de más no cambian el orden', () => {
+    const pedigree: P[] = [
+      { codigo: '212', nombre: 'PEDIGREE  SOBRE CACHORRO' },
+      { codigo: '216', nombre: 'PEDIGREE AD x 1,5kg' },
+      { codigo: '248', nombre: 'PEDIGREE SOBRE CARNE' },
+    ]
+    expect(buscar(pedigree, 'pedi')).toEqual(['PEDIGREE AD x 1,5kg', 'PEDIGREE  SOBRE CACHORRO', 'PEDIGREE SOBRE CARNE'])
   })
 
   it('el código exacto va primero aunque otros también coincidan', () => {

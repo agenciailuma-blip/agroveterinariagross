@@ -58,6 +58,17 @@ export function puntajeDeBusqueda(
   return puntaje
 }
 
+/*
+  Pedido de Lucas del 03/12: buscando «pedi», «PEDIGREE  SOBRE CACHORRO»
+  (con dos espacios) quedaba arriba de todos y el resto de los sobres,
+  abajo. Se ven iguales, así que al ordenar los espacios de más no
+  cuentan.
+*/
+function compararNombres(a: string, b: string) {
+  const limpio = (t: string) => t.trim().replace(/\s+/g, ' ')
+  return limpio(a).localeCompare(limpio(b), 'es')
+}
+
 /**
   Filtra, ordena por parecido y corta a MAXIMO_RESULTADOS.
   `datos` da, para cada item, su texto normalizado, el código y el nombre.
@@ -75,7 +86,7 @@ export function ordenarPorParecido<T>(
     const puntaje = puntajeDeBusqueda(d.busqueda, d.codigo, palabras, escrito)
     if (puntaje !== null) conPuntaje.push({ item, puntaje, nombre: d.nombre })
   }
-  conPuntaje.sort((a, b) => b.puntaje - a.puntaje || a.nombre.localeCompare(b.nombre, 'es'))
+  conPuntaje.sort((a, b) => b.puntaje - a.puntaje || compararNombres(a.nombre, b.nombre))
   return conPuntaje.slice(0, maximo).map((c) => c.item)
 }
 
