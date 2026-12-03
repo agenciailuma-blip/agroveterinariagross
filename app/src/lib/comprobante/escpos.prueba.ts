@@ -150,6 +150,20 @@ describe('el ticket que sale por la impresora', () => {
     expect(importes(t)).toContain(21000)
   })
 
+  it('la Factura A a un monotributista lleva la leyenda de la Ley 27.618, sin cortar palabras', () => {
+    const aMono = comprobante({ clase: 'A', tipo_comprobante_id: 1, tipo_descripcion: 'Factura A', receptor_condicion_iva_id: 6 })
+    const t = comoTexto(ticketEscPos(aMono, null))
+    expect(t.replace(/\s+/g, ' ')).toContain('Pequeños Contribuyentes de la Ley Nº 27.618')
+    const renglones = t.split('\n')
+    const desde = renglones.findIndex((r) => r.startsWith('El crédito fiscal'))
+    const hasta = renglones.findIndex((r) => r.endsWith('27.618'))
+    expect(desde).toBeGreaterThan(-1)
+    for (const r of renglones.slice(desde, hasta + 1)) expect(r.length).toBeLessThanOrEqual(48)
+
+    const aInscripto = comprobante({ clase: 'A', tipo_comprobante_id: 1, tipo_descripcion: 'Factura A', receptor_condicion_iva_id: 1 })
+    expect(comoTexto(ticketEscPos(aInscripto, null))).not.toContain('27.618')
+  })
+
   it('en la Factura A imprime sin IVA y cierra con el neto gravado', () => {
     const c = comprobante({ clase: 'A', tipo_comprobante_id: 1, tipo_descripcion: 'Factura A' })
     const t = comoTexto(ticketEscPos(c, null))

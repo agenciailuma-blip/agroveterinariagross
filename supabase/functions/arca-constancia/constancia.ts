@@ -3,8 +3,8 @@
 //
 // Separado de la puerta (index.ts) porque es la parte que puede
 // equivocarse en silencio: una condición frente al IVA mal leída es una
-// Factura B a un responsable inscripto, o una A a un monotributista, y
-// ARCA la autoriza igual. Sin Deno ni red: se prueba desde la app.
+// Factura B a un responsable inscripto o a un monotributista, o una A a
+// un consumidor final. Sin Deno ni red: se prueba desde la app.
 // ═══════════════════════════════════════════════════════════════
 
 /** Los códigos de condición frente al IVA del receptor, los de ARCA (tabla condicion_iva_receptor). */
@@ -100,8 +100,7 @@ function idsDeImpuestos(xml: string | undefined): number[] {
   La condición frente al IVA, a partir de los impuestos inscriptos.
 
   El monotributo va primero: un monotributista no está inscripto en IVA,
-  pero si un padrón viejo trajera los dos, la factura que corresponde es
-  la B del monotributo. Sin ninguno de estos impuestos, el CUIT existe
+  pero si un padrón viejo trajera los dos, manda el monotributo. Sin ninguno de estos impuestos, el CUIT existe
   pero no factura IVA —un empleado, un jubilado—: es consumidor final.
 */
 export function condicionSegunImpuestos(regimenGeneral: number[], monotributo: number[]): number {

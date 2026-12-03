@@ -73,7 +73,7 @@ describe('la condición frente al IVA que trae ARCA', () => {
     expect(r.datos.avisos).toEqual([])
   })
 
-  it('el monotributista no es inscripto en IVA: Factura B', () => {
+  it('el monotributista tiene su condición propia, no la del inscripto', () => {
     const r = interpretarConstancia(
       sobre(generales() + `<datosMonotributo>
         <categoriaMonotributo><descripcionCategoria>A LOCACIONES DE SERVICIOS</descripcionCategoria><idCategoria>1</idCategoria><idImpuesto>20</idImpuesto><periodo>202401</periodo></categoriaMonotributo>

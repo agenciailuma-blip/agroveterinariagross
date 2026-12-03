@@ -208,8 +208,8 @@ export async function emitirConCaeaLocal(
 
   /*
     La clase la decide la condición del cliente frente al IVA, igual que
-    en el servidor: a un Responsable Inscripto le corresponde A, al
-    resto B. Emitirle la clase equivocada es un problema fiscal del
+    en el servidor: al Responsable Inscripto y al monotributo les
+    corresponde A, al resto B. Emitirle la clase equivocada es un problema fiscal del
     cliente, no nuestro, y por eso no se adivina: si el catálogo no
     bajó, se para.
   */

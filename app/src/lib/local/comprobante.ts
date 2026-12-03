@@ -85,6 +85,7 @@ export async function obtenerComprobanteLocal(id: string): Promise<ComprobanteCo
     receptor_tipo_documento_id: c.receptor_tipo_documento_id,
     receptor_documento_sigla: documento?.sigla ?? '',
     receptor_condicion: condicion?.descripcion ?? '',
+    receptor_condicion_iva_id: c.receptor_condicion_iva_id,
     receptor_domicilio: c.receptor_domicilio,
     condicion_venta: condicionVenta,
     neto_gravado: Number(c.neto_gravado),

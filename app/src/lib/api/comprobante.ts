@@ -47,6 +47,8 @@ export interface ComprobanteCompleto {
   receptor_tipo_documento_id: number
   receptor_documento_sigla: string
   receptor_condicion: string
+  /** El código de ARCA de la condición: decide si la Factura A lleva la leyenda del monotributo. */
+  receptor_condicion_iva_id?: number
   receptor_domicilio: string | null
   /** «Contado», «Cuenta corriente» o las dos. Vacío si no se sabe: no se imprime. */
   condicion_venta?: string
@@ -208,6 +210,7 @@ async function desdeElServidor(id: string): Promise<ComprobanteCompleto> {
     receptor_tipo_documento_id: c.receptor_tipo_documento_id as number,
     receptor_documento_sigla: doc?.sigla ?? '',
     receptor_condicion: cond?.descripcion ?? '',
+    receptor_condicion_iva_id: c.receptor_condicion_iva_id as number,
     receptor_domicilio: c.receptor_domicilio as string | null,
     condicion_venta: condicionDeVenta(
       ((pagos.data ?? []) as { medio: unknown }[]).map(

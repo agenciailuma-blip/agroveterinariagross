@@ -13,9 +13,8 @@ import { barraDeAvance, boton, tarjeta } from '@/estilos'
 
   Para el día del corte. Los clientes vienen del sistema anterior con la condición
   frente al IVA que alguien cargó a mano hace años, y una condición
-  vieja es una factura con la letra equivocada: un monotributista que
-  pasó a responsable inscripto sigue recibiendo B, y ARCA la autoriza
-  igual. Acá se le pregunta a ARCA por cada CUIT y se muestran sólo los
+  vieja es una factura con la letra equivocada: un consumidor final que
+  se hizo monotributista sigue recibiendo B, y ARCA la rechaza. Acá se le pregunta a ARCA por cada CUIT y se muestran sólo los
   que no coinciden, para corregirlos de una vez.
 
   Se corrige sólo la condición. El nombre de ARCA se muestra al lado

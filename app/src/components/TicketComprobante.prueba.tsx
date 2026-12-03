@@ -138,6 +138,13 @@ describe('ticket de 80 mm', () => {
     expect(importes(html)).toContain(21000)
   })
 
+  it('la Factura A a un monotributista muestra la leyenda de la Ley 27.618', () => {
+    const c = comprobante({ clase: 'A', tipo_comprobante_id: 1, tipo_descripcion: 'Factura A', receptor_condicion_iva_id: 6 })
+    expect(renderToStaticMarkup(<TicketComprobante c={c} qr={null} />)).toContain('Ley Nº 27.618')
+    const b = comprobante({ receptor_condicion_iva_id: 5 })
+    expect(renderToStaticMarkup(<TicketComprobante c={b} qr={null} />)).not.toContain('27.618')
+  })
+
   it('en la Factura A los renglones van sin IVA y cierran con el neto gravado', () => {
     const c = comprobante({ clase: 'A', tipo_comprobante_id: 1, tipo_descripcion: 'Factura A' })
     const html = renderToStaticMarkup(<TicketComprobante c={c} qr={null} />)

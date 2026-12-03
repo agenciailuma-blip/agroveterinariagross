@@ -1,5 +1,5 @@
 import type { ComprobanteCompleto } from '@/lib/api/comprobante'
-import { fechaCorta, horaDe, presentacionDe } from '@/lib/comprobante/presentacion'
+import { fechaCorta, horaDe, LEYENDA_MONOTRIBUTO, presentacionDe } from '@/lib/comprobante/presentacion'
 import { moneda, numero } from '@/lib/tipos'
 import { lineasDelPie } from '@/lib/comprobante/escpos'
 
@@ -26,7 +26,7 @@ export default function TicketComprobante({
   c: ComprobanteCompleto
   qr: string | null
 }) {
-  const { esA, porcentajeDe, sinIva, codigo, identificado } = presentacionDe(c)
+  const { esA, porcentajeDe, sinIva, codigo, identificado, aMonotributista } = presentacionDe(c)
 
   return (
     <div className="mx-auto w-[72mm] bg-white px-2 py-3 font-mono text-[8.5px] leading-[1.35] text-black">
@@ -105,6 +105,7 @@ export default function TicketComprobante({
           {c.alicuotas.map((a) => (
             <Renglon key={a.alicuota_iva_id} k={`IVA ${a.porcentaje}%`} v={a.importe} />
           ))}
+          {aMonotributista && <p className="mt-1 text-[8px]">{LEYENDA_MONOTRIBUTO}</p>}
         </>
       ) : (
         <>

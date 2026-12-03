@@ -14,7 +14,7 @@ import BotonRemitoLogistico from '@/components/BotonRemitoLogistico'
 import { ticketEscPos } from '@/lib/comprobante/escpos'
 import { destinoDeImpresion } from '@/lib/comprobante/destino'
 import { enEscritorio, imprimirTicket } from '@/lib/escritorio'
-import { presentacionDe } from '@/lib/comprobante/presentacion'
+import { LEYENDA_MONOTRIBUTO, presentacionDe } from '@/lib/comprobante/presentacion'
 import { useTerminal } from '@/lib/terminal'
 import { moneda, numero } from '@/lib/tipos'
 
@@ -301,7 +301,7 @@ export default function ComprobanteImprimible() {
 }
 
 function Hoja({ c, qr }: { c: ComprobanteCompleto; qr: string | null }) {
-  const { esA, porcentajeDe, sinIva, codigo, identificado } = presentacionDe(c)
+  const { esA, porcentajeDe, sinIva, codigo, identificado, aMonotributista } = presentacionDe(c)
 
   return (
     <div className="mx-auto max-w-[21cm] bg-white p-2 text-[8px] leading-snug sm:p-8 sm:text-[11px] text-tinta shadow-sm ring-1 ring-borde print:max-w-none print:p-0 print:shadow-none print:ring-0">
@@ -483,6 +483,10 @@ function Hoja({ c, qr }: { c: ComprobanteCompleto; qr: string | null }) {
             <span className="tabular-nums">IVA Contenido: {moneda.format(c.iva_total)}</span>
           </div>
         </div>
+      )}
+
+      {aMonotributista && (
+        <div className="mt-2 border-2 border-tinta p-2 text-[11px]">{LEYENDA_MONOTRIBUTO}</div>
       )}
 
       {/* ── Pie: QR y CAE ── */}

@@ -148,10 +148,9 @@ export default function ClienteEditor({
           <TraerDeArca datos={datos} condiciones={condiciones} onCambios={(c) => set(c)} />
         )}
 
-        {esResponsableInscripto && datos.tipo_documento_id !== 80 && (
+        {condicion?.tipo_comprobante === 'A' && datos.tipo_documento_id !== 80 && (
           <p className="col-span-2 sm:col-span-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
-            Un Responsable Inscripto necesita CUIT. Con otro documento no se le puede emitir Factura
-            A y ARCA la rechaza.
+            A este cliente se le emite Factura A y necesita CUIT. Con otro documento ARCA la rechaza.
           </p>
         )}
 
@@ -180,7 +179,7 @@ export default function ClienteEditor({
               <span className="block text-xs text-piedra-500">
                 {esResponsableInscripto
                   ? 'Tildado, no se le percibe IIBB aunque la factura supere el mínimo.'
-                  : 'A este cliente se le emite Factura B, a la que hoy no se le percibe IIBB. Se puede dejar marcado igual, para que quede constancia.'}
+                  : 'A este cliente hoy no se le percibe IIBB. Se puede dejar marcado igual, para que quede constancia.'}
               </span>
             </span>
           </label>

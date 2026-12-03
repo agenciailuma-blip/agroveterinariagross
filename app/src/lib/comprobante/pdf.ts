@@ -4,7 +4,7 @@ import type { ComprobanteCompleto } from '@/lib/api/comprobante'
 import { LEYENDA_NO_FISCAL } from '@/lib/api/noFiscal'
 import { numeroRecibo, type ReciboCompleto } from '@/lib/api/recibos'
 import { importeEnLetras } from '@/lib/enLetras'
-import { presentacionDe } from '@/lib/comprobante/presentacion'
+import { enRenglones, LEYENDA_MONOTRIBUTO, presentacionDe } from '@/lib/comprobante/presentacion'
 import { lineasDelPie } from '@/lib/comprobante/escpos'
 import { moneda, numero } from '@/lib/tipos'
 
@@ -105,7 +105,7 @@ export async function facturaEnPdf(c: ComprobanteCompleto, urlQr: string | null)
   doc.setCreator('Sistema de gestión Gross')
   const normal = await doc.embedFont(StandardFonts.Helvetica)
   const negrita = await doc.embedFont(StandardFonts.HelveticaBold)
-  const { esA, porcentajeDe, sinIva, codigo, identificado } = presentacionDe(c)
+  const { esA, porcentajeDe, sinIva, codigo, identificado, aMonotributista } = presentacionDe(c)
 
   const izq = MARGEN
   const der = A4.ancho - MARGEN
@@ -194,7 +194,7 @@ export async function facturaEnPdf(c: ComprobanteCompleto, urlQr: string | null)
   const FILA = 12
   // Lo que ocupa el cierre: totales, QR y CAE, y la leyenda al pie.
   const renglonesDelPie = lineasDelPie(c.emisor.pie).length
-  const reservaFinal = 190 + (renglonesDelPie ? 8 + renglonesDelPie * 12 : 0)
+  const reservaFinal = 190 + (renglonesDelPie ? 8 + renglonesDelPie * 12 : 0) + (aMonotributista ? 40 : 0)
   let inicioTabla = y
 
   const encabezadoTabla = () => {
@@ -276,6 +276,14 @@ export async function facturaEnPdf(c: ComprobanteCompleto, urlQr: string | null)
     escribir(p, 'Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)', izq + 8, y - 13.5, 8.5, true)
     aLaDerecha(p, `IVA Contenido: ${moneda.format(c.iva_total)}`, der - 8, y - 13.5, 8.5, true)
     y -= 26
+  }
+
+  if (aMonotributista) {
+    const renglones = enRenglones(LEYENDA_MONOTRIBUTO, (t) => p.normal.widthOfTextAtSize(t, 8) <= ancho - 16)
+    const alto = 8 + renglones.length * 10
+    caja(p, izq, y - alto, ancho, alto, 1.6)
+    renglones.forEach((r, i) => escribir(p, r, izq + 8, y - 12 - i * 10, 8))
+    y -= alto + 6
   }
 
   /* ── Pie: QR y CAE ── */

@@ -1,5 +1,5 @@
 import type { ComprobanteCompleto } from '@/lib/api/comprobante'
-import { fechaCorta, horaDe, presentacionDe } from '@/lib/comprobante/presentacion'
+import { enRenglones, fechaCorta, horaDe, LEYENDA_MONOTRIBUTO, presentacionDe } from '@/lib/comprobante/presentacion'
 import { moneda, numero } from '@/lib/tipos'
 
 /*
@@ -208,7 +208,7 @@ export function lineasDelPie(pie: string | undefined): string[] {
 }
 
 export function ticketEscPos(comp: ComprobanteCompleto, urlQr: string | null): Uint8Array {
-  const { esA, porcentajeDe, sinIva, codigo, identificado } = presentacionDe(comp)
+  const { esA, porcentajeDe, sinIva, codigo, identificado, aMonotributista } = presentacionDe(comp)
   const e = comp.emisor
   const c = new Cinta()
 
@@ -267,6 +267,9 @@ export function ticketEscPos(comp: ComprobanteCompleto, urlQr: string | null): U
     if (comp.exento > 0) c.columnas('Importe exento', moneda.format(comp.exento))
     for (const a of comp.alicuotas) {
       c.columnas(`IVA ${a.porcentaje}%`, moneda.format(a.importe))
+    }
+    if (aMonotributista) {
+      for (const r of enRenglones(LEYENDA_MONOTRIBUTO, (t) => t.length <= ANCHO)) c.linea(r)
     }
   } else {
     c.linea('Régimen de transparencia fiscal al')

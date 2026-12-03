@@ -346,7 +346,7 @@ export async function guardarCliente(id: string | null, campos: Partial<Cliente>
 
 function traducir(mensaje: string) {
   if (mensaje.includes('cliente_ri_requiere_cuit'))
-    return 'Un Responsable Inscripto necesita CUIT. Con DNI o sin identificar, ARCA rechaza la Factura A.'
+    return 'A un Responsable Inscripto o monotributista se le hace Factura A, y necesita CUIT. Con DNI o sin identificar, ARCA la rechaza.'
   if (mensaje.includes('cliente_documento_unico'))
     return 'Ya existe otro cliente con ese documento.'
   if (mensaje.includes('cliente_codigo_unico')) return 'Ya existe otro cliente con ese código.'
