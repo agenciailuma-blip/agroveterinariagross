@@ -21,6 +21,8 @@ en `supabase/`.
 - Producción es la única base (Supabase `ywggnhoifhtoncnxrodh`, datos reales del local). Escribir
   datos, cambiar la base, mandar mails o tocar ARCA pide confirmación en el chat.
 - Ninguna pantalla se desplaza hacia el costado: se verifica a 375 px.
+- Toda tabla con datos se ordena por columna, con flechitas en la cabecera, y toda lista que crece
+  va por páginas de 50 (reglas 16 y 17 del meta-harness de la fábrica).
 - En pantalla no se explica lo fiscal (comprobante interno, CAE, percepción): Gross ya lo sabe.
 - Los tipos se revisan con `npx tsc -b` en `app/`: `tsc --noEmit -p .` no revisa nada.
 - Al terminar una tarea, `docs/AHORA.md` queda al día. Cada versión nueva termina con el bloque de
