@@ -62,17 +62,21 @@ function Regalo() {
   )
 }
 
-/** La cara de la carta: la imagen que subieron, o un regalo si no hay. */
+/**
+  La cara de la carta: la imagen que subieron, o un regalo si no hay. Sin
+  premio escrito no lleva la franja (el premio puede venir en la imagen).
+*/
 export function CaraDeCarta({ imagen, premio }: { imagen: string | null; premio: string }) {
+  const franja = premio.trim() ? <div className="pr-cara-premio">{premio}</div> : null
   return imagen ? (
     <div className="pr-cara">
       <img src={imagen} alt="" draggable={false} />
-      <div className="pr-cara-premio">{premio}</div>
+      {franja}
     </div>
   ) : (
     <div className="pr-cara pr-cara-sin-imagen">
       <Regalo />
-      <div className="pr-cara-premio">{premio}</div>
+      {franja}
     </div>
   )
 }

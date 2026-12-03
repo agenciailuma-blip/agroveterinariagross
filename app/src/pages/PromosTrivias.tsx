@@ -543,8 +543,8 @@ function Editor({
               ))}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Etiqueta texto="Premio">
-                <input className={campo} value={datos.premio} onChange={(e) => cambiar('premio', e.target.value)} maxLength={80} />
+              <Etiqueta texto="Premio (opcional)">
+                <input className={campo} value={datos.premio} onChange={(e) => cambiar('premio', e.target.value)} maxLength={80} placeholder="Vacío si ya está en la imagen" />
               </Etiqueta>
               <Etiqueta texto="Cómo se retira">
                 <input className={campo} value={datos.retiro} onChange={(e) => cambiar('retiro', e.target.value)} maxLength={300} />
@@ -558,7 +558,7 @@ function Editor({
         <Bloque titulo="Cara de la carta" detalle="Lo que se ve al dar vuelta la carta. Ideal: 1200 × 1800 px (vertical, proporción 2:3), JPG o PNG de hasta 2 MB. Si tiene otra forma, se recorta al centro; lo importante, lejos de los bordes.">
           <div className="mx-auto w-40">
             <div className="relative aspect-[2/3] overflow-hidden rounded-xl shadow ring-1 ring-borde">
-              <CaraDeCarta imagen={datos.imagen_cara} premio={datos.premio || 'Premio'} />
+              <CaraDeCarta imagen={datos.imagen_cara} premio={datos.premio} />
             </div>
           </div>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -938,7 +938,7 @@ function VentanaCompleta({
 
 function VistaPrevia({ datos, alCerrar }: { datos: DatosTrivia; alCerrar: () => void }) {
   const [vuelta, setVuelta] = useState(0)
-  const conexion = useMemo(() => conexionDePrueba(datos.premio || 'Premio'), [datos.premio])
+  const conexion = useMemo(() => conexionDePrueba(datos.premio), [datos.premio])
   const trivia = { ...datos, preguntas: datos.preguntas.filter((p) => !faltaEnPregunta(p)) }
   const incompletas = datos.preguntas.length - trivia.preguntas.length
   return (

@@ -5,6 +5,8 @@
 # un archivo que no existe, porque las rutas las maneja el navegador.
 # La página pública de Promos es otra: /promo/<dirección> la arma promo.html.
 # Va antes que la regla general, que si no se la queda.
-/promo/*  /promo.html  200
+# El destino va sin «.html»: Cloudflare manda /promo.html a /promo con un
+# 308 y la dirección de la trivia se perdía (se veía «No encontramos…»).
+/promo/*  /promo  200
 
 /*  /index.html  200

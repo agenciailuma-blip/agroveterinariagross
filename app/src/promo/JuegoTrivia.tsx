@@ -435,9 +435,11 @@ export default function JuegoTrivia({ trivia, conexion }: { trivia: TriviaPublic
 function Premio({ resultado, retiro }: { resultado: Resultado; retiro: string }) {
   return (
     <div className="pr-premio">
-      <p style={{ fontSize: 18 }}>
-        Te llevás: <strong>{resultado.premio}</strong>
-      </p>
+      {resultado.premio.trim() && (
+        <p style={{ fontSize: 18 }}>
+          Te llevás: <strong>{resultado.premio}</strong>
+        </p>
+      )}
       <div className="pr-codigo" aria-label={`Tu código es ${resultado.codigo.split('').join(' ')}`}>
         {resultado.codigo}
       </div>
