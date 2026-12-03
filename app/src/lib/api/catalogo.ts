@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { compararValores } from '@/lib/orden'
+import { compararValores, sinEspaciosDeMas } from '@/lib/orden'
 import type { EstadoStock } from '@/lib/tipos'
 import { definirColchonTienda, definirSoloConsultar, definirVentaOnline, estadoEnTienda } from '@/lib/api/ventaOnline'
 import type { EstadoEnTienda } from '@/lib/api/ventaOnline'
@@ -451,6 +451,10 @@ export function explicarErrorDelProducto(mensaje: string): string | null {
 export async function guardarProducto(datos: DatosGuardado): Promise<string> {
   const campos = {
     ...datos.campos,
+    // Sin espacios de más: se ven igual y desordenaban las listas (03/12).
+    ...(typeof datos.campos.nombre_interno === 'string'
+      ? { nombre_interno: sinEspaciosDeMas(datos.campos.nombre_interno) }
+      : {}),
     ...(datos.marcarRevisado
       ? { revisado_en: new Date().toISOString(), revisado_por: datos.usuarioId }
       : {}),

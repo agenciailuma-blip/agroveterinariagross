@@ -1,3 +1,4 @@
+import { sinEspaciosDeMas } from '@/lib/orden'
 import { supabase } from '@/lib/supabase'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
 import type { Filtros } from '@/lib/filtros'
@@ -349,7 +350,7 @@ export async function altaRapidaDeProducto(p: {
 }): Promise<ProductoParaRecibir> {
   const { data, error } = await supabase
     .from('producto')
-    .insert({ ...p, codigo: p.codigo.trim(), nombre_interno: p.nombre_interno.trim() })
+    .insert({ ...p, codigo: p.codigo.trim(), nombre_interno: sinEspaciosDeMas(p.nombre_interno) })
     .select('id, codigo, nombre_interno, costo, alicuota_iva_id')
     .single<{ id: string; codigo: string; nombre_interno: string; costo: number | null; alicuota_iva_id: number }>()
   if (error) {

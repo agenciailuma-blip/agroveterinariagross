@@ -83,7 +83,8 @@ export function compararValores(a: Valor, b: Valor): number {
   return intl.compare(sinEspaciosDeMas(String(ca)), sinEspaciosDeMas(String(cb)))
 }
 
-function sinEspaciosDeMas(t: string) {
+/** Un solo espacio entre palabras y ninguno en las puntas. */
+export function sinEspaciosDeMas(t: string) {
   return t.trim().replace(/\s+/g, ' ')
 }
 
