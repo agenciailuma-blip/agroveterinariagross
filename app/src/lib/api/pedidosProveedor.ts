@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { moneda, numero } from '@/lib/tipos'
 import type { TipoMinimo } from '@/lib/api/proveedores'
 
@@ -171,9 +172,11 @@ export async function productosParaPedido(proveedorId: string): Promise<FilaPara
 }
 
 export async function listarPedidos(estado: EstadoPedido | null): Promise<FilaPedido[]> {
-  const { data, error } = await supabase.rpc('pedidos_a_proveedores', { p_estado: estado, p_limite: 200 })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as FilaPedido[]).map((f) => ({
+  // Todos, de a mil (antes, los últimos 200): la pantalla muestra de a 50.
+  const data = await todasLasFilas<FilaPedido>((desde, hasta) =>
+    supabase.rpc('pedidos_a_proveedores', { p_estado: estado, p_limite: null }).range(desde, hasta),
+  )
+  return data.map((f) => ({
     ...f,
     numero: Number(f.numero),
     renglones: Number(f.renglones),

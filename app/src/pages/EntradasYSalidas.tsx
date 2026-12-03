@@ -25,7 +25,9 @@ import { useTerminal } from '@/lib/terminal'
 import { numero } from '@/lib/tipos'
 import { boton, botonChico, campo, tarjeta } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
@@ -457,19 +459,15 @@ function Historial({
   onAviso: (aviso: string) => void
 }) {
   const qc = useQueryClient()
-  // La búsqueda avanzada va a la base: la lista trae sólo las últimas 50.
+  // La búsqueda avanzada y el orden van a la base, que trae de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
+  const orden = useOrdenElegido('entradas-y-salidas')
+  const pagina = usePagina('entradas-y-salidas', [filtrosDiferidos, orden.orden])
   const registros = useQuery({
-    queryKey: ['entradas-salidas', filtrosDiferidos],
-    queryFn: () => listarEntradasSalidas(filtrosDiferidos),
+    queryKey: ['entradas-salidas', filtrosDiferidos, orden.orden, pagina.desde],
+    queryFn: () => listarEntradasSalidas(filtrosDiferidos, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
     placeholderData: (antes) => antes,
-  })
-  const orden = useOrden('entradas-y-salidas', registros.data, {
-    numero: (e) => e.numero,
-    que: (e) => `${e.sentido === 'salida' ? 'Salida' : 'Entrada'} ${e.motivo_nombre}`,
-    productos: (e) => e.productos,
-    quien: (e) => e.usuario_nombre,
   })
   const [abierta, setAbierta] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -506,11 +504,11 @@ function Historial({
     if (motivo) anular.mutate({ e, motivo })
   }
 
-  const filas = orden.filas
+  const filas = registros.data?.filas ?? []
 
   return (
     <div className={`${tarjeta} overflow-hidden`}>
-      <h2 className="px-5 pt-4 font-medium text-tinta">{hayFiltros(filtros) ? 'Las que cumplen la búsqueda' : 'Las últimas'}</h2>
+      <h2 className="px-5 pt-4 font-medium text-tinta">{hayFiltros(filtros) ? 'Las que cumplen la búsqueda' : 'Todas, la más nueva primero'}</h2>
       <div className="px-5 pt-2">
         <PanelDeFiltros
           valor={filtros}
@@ -622,6 +620,7 @@ function Historial({
           ))}
         </tbody>
       </table>
+      <Paginador pagina={pagina} total={registros.data?.total} cargando={registros.isFetching} className="border-t border-borde" />
     </div>
   )
 }

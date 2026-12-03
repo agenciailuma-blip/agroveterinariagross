@@ -24,6 +24,8 @@ import { useBotonConAtajo } from '@/lib/atajos'
 import { TeclaAtajo } from '@/components/Atajos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
@@ -79,12 +81,12 @@ export default function Compras() {
   // De la factura a la cuenta del proveedor, para pagarla (auditoría de integralidad, 4).
   const puedeVerCuenta = tienePermiso('compras.ver')
 
-  // La búsqueda avanzada va a la base: la lista trae sólo las últimas 100.
+  // La búsqueda avanzada va a la base; la pantalla ordena y muestra de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
   const compras = useQuery({
     queryKey: ['compras', filtrosDiferidos],
-    queryFn: () => listarCompras(100, filtrosDiferidos),
+    queryFn: () => listarCompras(filtrosDiferidos),
     placeholderData: (antes) => antes,
   })
   const orden = useOrden('compras', compras.data, {
@@ -97,6 +99,7 @@ export default function Compras() {
     total: (c) => Number(c.total),
     mercaderia: (c) => (c.tipo?.signo === -1 ? null : c.recibida_en ?? ''),
   })
+  const enPantalla = usePaginaEnPantalla('compras', orden.filas, [filtrosDiferidos, orden.orden])
 
   const baja = useMutation({
     mutationFn: ({ id, motivo }: { id: string; motivo: string }) => anularCompra(id, motivo),
@@ -260,7 +263,7 @@ export default function Compras() {
               </tr>
             )}
 
-            {orden.filas.map((c) => (
+            {enPantalla.filas.map((c) => (
               <tr key={c.id} className="border-b border-piedra-50 last:border-0">
                 <td className="whitespace-nowrap hidden px-4 py-2.5 tabular-nums text-piedra-600 md:table-cell">
                   {new Date(`${c.fecha}T00:00:00`).toLocaleDateString('es-AR')}
@@ -336,15 +339,19 @@ export default function Compras() {
                 <td colSpan={9} className="px-3 py-2.5 sm:px-4">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-xs text-piedra-500">
-                      {compras.data.length} factura{compras.data.length === 1 ? '' : 's'} en pantalla
+                      {compras.data.length} factura{compras.data.length === 1 ? '' : 's'}
                     </span>
-                    <span className="font-medium tabular-nums text-tinta">Total {moneda.format(total)}</span>
+                    <span className="font-medium tabular-nums text-tinta">
+                      {compras.data.length > 50 ? 'Total de todas ' : 'Total '}
+                      {moneda.format(total)}
+                    </span>
                   </div>
                 </td>
               </tr>
             </tfoot>
           )}
         </table>
+        <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
       </div>
 
       {compras.isError && (

@@ -18,6 +18,8 @@ import { numeroNoFiscal } from '@/lib/api/noFiscal'
 import { useTerminal } from '@/lib/terminal'
 import { moneda } from '@/lib/tipos'
 import { botonChico } from '@/estilos'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 const fecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -56,10 +58,14 @@ export default function CuentaCorriente({
     }
   }
 
-  const movimientos = useQuery({
-    queryKey: ['movimientos-cc', cliente.id],
-    queryFn: () => movimientosCuentaCorriente(cliente.id),
+  // De a 50, el más nuevo primero (regla 17).
+  const pagina = usePagina(`movimientos-cc-${cliente.id}`)
+  const consultaMovimientos = useQuery({
+    queryKey: ['movimientos-cc', cliente.id, pagina.desde],
+    queryFn: () => movimientosCuentaCorriente(cliente.id, pagina),
+    placeholderData: (antes) => antes,
   })
+  const movimientos = { ...consultaMovimientos, data: consultaMovimientos.data?.filas }
 
   // El recibo de cada cobro: el recibo apunta al movimiento, no al revés.
   const cobros = (movimientos.data ?? []).filter((m) => m.tipo === 'cobranza').map((m) => m.id)
@@ -367,6 +373,7 @@ export default function CuentaCorriente({
             )
           })}
         </ul>
+        <Paginador pagina={pagina} total={consultaMovimientos.data?.total} cargando={consultaMovimientos.isFetching} className="border-t border-borde" />
       </div>
 
       {cobrando && (

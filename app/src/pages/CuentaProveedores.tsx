@@ -28,6 +28,8 @@ import { boton, campo, tarjeta } from '@/estilos'
 import { avanzarConEnter } from '@/lib/teclado'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -67,11 +69,14 @@ export default function CuentaProveedores() {
   const proveedor = saldos.data?.find((s) => s.proveedor_id === elegido) ?? null
 
   const conMovimiento = (saldos.data ?? []).filter((s) => s.saldo !== 0 || s.ultimo_pago)
-  const sinMovimiento = (saldos.data ?? []).filter((s) => s.saldo === 0 && !s.ultimo_pago)
   const total = conMovimiento.reduce((t, s) => t + s.saldo, 0)
   const vencido = conMovimiento.reduce((t, s) => t + s.vencido, 0)
   // Como vino: primero los que tienen movimiento. Al ordenar, todos juntos.
-  const todos = useMemo(() => [...conMovimiento, ...sinMovimiento], [saldos.data])
+  const todos = useMemo(() => {
+    const d = saldos.data ?? []
+    const tiene = (s: (typeof d)[number]) => s.saldo !== 0 || !!s.ultimo_pago
+    return [...d.filter(tiene), ...d.filter((s) => !tiene(s))]
+  }, [saldos.data])
   const orden = useOrden('cuentas-proveedores', todos, {
     proveedor: (s) => s.nombre,
     saldo: (s) => s.saldo,
@@ -79,6 +84,7 @@ export default function CuentaProveedores() {
     vencimiento: (s) => s.proximo_vencimiento,
     pago: (s) => s.ultimo_pago,
   })
+  const enPantalla = usePaginaEnPantalla('cuentas-proveedores', orden.filas, [orden.orden])
 
   return (
     <div className="space-y-6">
@@ -136,7 +142,7 @@ export default function CuentaProveedores() {
                     <td colSpan={5} className="px-4 py-6 text-center text-piedra-400">Cargando…</td>
                   </tr>
                 )}
-                {orden.filas.map((s) => (
+                {enPantalla.filas.map((s) => (
                   <tr
                     key={s.proveedor_id}
                     onClick={() => setParams({ p: s.proveedor_id })}
@@ -169,6 +175,7 @@ export default function CuentaProveedores() {
                 ))}
               </tbody>
             </table>
+            <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
           </div>
 
           {saldos.isError && (

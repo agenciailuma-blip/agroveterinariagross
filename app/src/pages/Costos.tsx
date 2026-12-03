@@ -9,6 +9,8 @@ import { moneda } from '@/lib/tipos'
 import { campo, campoDeFiltro, tarjeta } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -59,6 +61,7 @@ export default function Costos() {
     ultimo: (f) => f.ultimo_costo,
     otro: (f) => f.otro_costo,
   })
+  const enPantalla = usePaginaEnPantalla('costos-por-proveedor', ordenTabla.filas, [proveedorId, buscar, orden, ordenTabla.orden])
 
   const subieron = filas.filter((f) => (f.variacion ?? 0) > 0.005).length
   const bajaron = filas.filter((f) => (f.variacion ?? 0) < -0.005).length
@@ -159,7 +162,7 @@ export default function Costos() {
                 </td>
               </tr>
             )}
-            {ordenTabla.filas.map((f) => (
+            {enPantalla.filas.map((f) => (
               <tr key={`${f.proveedor_id}-${f.producto_id}`} className="border-b border-piedra-50 last:border-0">
                 <td className="px-4 py-2.5 align-top">
                   <p className="text-tinta">{f.producto}</p>
@@ -209,6 +212,7 @@ export default function Costos() {
             ))}
           </tbody>
         </table>
+        <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
       </div>
 
       {todos.isError && (

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
 import { datosEmisor } from '@/lib/api/comprobante'
@@ -180,12 +181,13 @@ export interface FilaRecibo {
 
 /*
   Con la búsqueda avanzada (fechas, cliente, número, vigente o anulado)
-  el filtro va a la base: la lista trae sólo los últimos 300.
+  el filtro va a la base. Todos, de a mil (antes, los últimos 300): la
+  pantalla muestra de a 50.
 */
 export async function listarRecibos(texto: string, filtros?: Filtros): Promise<FilaRecibo[]> {
-  const { data, error } = await supabase.rpc('listar_recibos', {
+  const argumentos = {
     p_texto: texto.trim() || null,
-    p_limite: 300,
+    p_limite: null,
     ...(filtros && hayFiltros(filtros)
       ? {
           p_desde: filtros.desde || null,
@@ -195,9 +197,9 @@ export async function listarRecibos(texto: string, filtros?: Filtros): Promise<F
           p_estado: filtros.estado || null,
         }
       : {}),
-  })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as FilaRecibo[]).map((f) => ({ ...f, total: Number(f.total) }))
+  }
+  const data = await todasLasFilas<FilaRecibo>((desde, hasta) => supabase.rpc('listar_recibos', argumentos).range(desde, hasta))
+  return data.map((f) => ({ ...f, total: Number(f.total) }))
 }
 
 /** Lo cobrado de verdad: un recibo anulado sigue en la lista, pero no suma. */
@@ -282,10 +284,12 @@ export interface OrdenRecibo {
   recibo_numero: string | null
 }
 
+// Todas, de a mil (antes, la base cortaba en 300): la pantalla muestra de a 50.
 export async function listarOrdenes(vista: VistaOrdenes): Promise<OrdenRecibo[]> {
-  const { data, error } = await supabase.rpc('mayorista_ordenes_recibo', { p_vista: vista })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as OrdenRecibo[]).map((o) => ({
+  const data = await todasLasFilas<OrdenRecibo>((desde, hasta) =>
+    supabase.rpc('mayorista_ordenes_recibo', { p_vista: vista }).range(desde, hasta),
+  )
+  return data.map((o) => ({
     ...o,
     importe: Number(o.importe),
     cliente_saldo: o.cliente_saldo === null ? null : Number(o.cliente_saldo),

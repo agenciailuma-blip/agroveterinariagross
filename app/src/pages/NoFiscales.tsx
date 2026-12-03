@@ -6,6 +6,7 @@ import {
   ETIQUETA_NO_FISCAL,
   anularNoFiscal,
   listarNoFiscales,
+  todosLosNoFiscales,
   mandarPresupuestoACaja,
   noFiscalesAListado,
   numeroNoFiscal,
@@ -21,7 +22,9 @@ import { imprimirOAbrirComprobante } from '@/lib/comprobante/imprimirDirecto'
 import { useTerminal } from '@/lib/terminal'
 import PendientesDeFacturar from '@/components/PendientesDeFacturar'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
@@ -78,23 +81,18 @@ export default function NoFiscales({ tipo }: { tipo: TipoNoFiscal }) {
   const puedeAnular = tienePermiso('facturacion.no_fiscal_anular')
   const puedeFacturar = tienePermiso('facturacion.emitir')
 
-  // La búsqueda avanzada va a la base: la lista trae sólo los últimos 200.
+  // La búsqueda avanzada y el orden van a la base, que trae de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
-  const filas = useQuery({
-    queryKey: ['no-fiscales', filtro, filtrosDiferidos],
-    queryFn: () => listarNoFiscales(filtro, filtrosDiferidos),
+  const orden = useOrdenElegido(`no-fiscales-${tipo}`)
+  const pagina = usePagina(`no-fiscales-${tipo}`, [filtro, filtrosDiferidos, orden.orden])
+  const consulta = useQuery({
+    queryKey: ['no-fiscales', filtro, filtrosDiferidos, orden.orden, pagina.desde],
+    queryFn: () => listarNoFiscales(filtro, filtrosDiferidos, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
     enabled: puedeVer,
     placeholderData: (antes) => antes,
   })
-  const orden = useOrden(`no-fiscales-${tipo}`, filas.data, {
-    tipo: (f) => ETIQUETA_NO_FISCAL[f.tipo_clave],
-    numero: (f) => numeroNoFiscal(f.tipo_clave, f.serie, f.numero),
-    fecha: (f) => f.fecha,
-    cliente: (f) => f.receptor_nombre,
-    total: (f) => f.total,
-    estado: (f) => f.estado,
-  })
+  const filas = { ...consulta, data: consulta.data?.filas }
 
   /*
     El presupuesto no se "convierte en factura" acá.
@@ -154,9 +152,11 @@ export default function NoFiscales({ tipo }: { tipo: TipoNoFiscal }) {
   })
 
   async function exportar() {
-    if (!filas.data?.length) return
+    if (!consulta.data?.total) return
+    // Todo lo que cumple la búsqueda, no sólo la página a la vista.
+    const todas = await todosLosNoFiscales(filtro, filtrosDiferidos, orden.orden)
     const hoy = new Date().toISOString().slice(0, 10)
-    await bajarListado(`${textos.archivo}-${hoy}.xlsx`, noFiscalesAListado(filas.data))
+    await bajarListado(`${textos.archivo}-${hoy}.xlsx`, noFiscalesAListado(todas))
   }
 
   if (!puedeVer) {
@@ -176,7 +176,7 @@ export default function NoFiscales({ tipo }: { tipo: TipoNoFiscal }) {
         </div>
         <button
           onClick={exportar}
-          disabled={!filas.data?.length}
+          disabled={!consulta.data?.total}
           className="rounded-lg border border-borde px-4 py-2 text-sm font-medium text-tinta hover:bg-piedra-50 disabled:opacity-40"
         >
           Exportar a Excel
@@ -241,7 +241,7 @@ export default function NoFiscales({ tipo }: { tipo: TipoNoFiscal }) {
               </tr>
             </thead>
             <tbody>
-              {orden.filas.map((f) => (
+              {(filas.data ?? []).map((f) => (
                 <Fila
                   key={f.id}
                   f={f}
@@ -272,6 +272,7 @@ export default function NoFiscales({ tipo }: { tipo: TipoNoFiscal }) {
               ))}
             </tbody>
           </table>
+          <Paginador pagina={pagina} total={consulta.data?.total} cargando={consulta.isFetching} className="border-t border-borde" />
         </div>
       )}
     </div>

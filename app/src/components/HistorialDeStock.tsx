@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { movimientosDeProducto, nombreDelMovimiento, quienYDonde } from '@/lib/api/movimientos'
 import { enCastellano } from '@/lib/errores'
 import { numero } from '@/lib/tipos'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   Los movimientos de stock de un producto: cómo llegó al número que
@@ -13,9 +15,6 @@ import { numero } from '@/lib/tipos'
   cambiar un precio—, y en cada fila de Stock, donde se abre cuando un
   número no cierra. Recién al abrirlo se le pregunta a la base.
 */
-
-const PRIMEROS = 20
-const DE_A = 50
 
 function cuando(fecha: string) {
   const d = new Date(fecha)
@@ -43,11 +42,12 @@ interface Props {
 
 export default function HistorialDeStock({ productoId, depositoId = null, conDeposito = false, siempreAbierto = false }: Props) {
   const [abierto, setAbierto] = useState(siempreAbierto)
-  const [limite, setLimite] = useState(PRIMEROS)
+  // De a 50, el más nuevo primero (regla 17). Antes, «Ver más».
+  const pagina = usePagina(`movimientos-producto-${productoId}-${depositoId ?? 'todos'}`)
 
   const historia = useQuery({
-    queryKey: ['movimientos-producto', productoId, depositoId, limite],
-    queryFn: () => movimientosDeProducto(productoId, limite, depositoId),
+    queryKey: ['movimientos-producto', productoId, depositoId, pagina.desde],
+    queryFn: () => movimientosDeProducto(productoId, pagina, depositoId),
     enabled: abierto,
     placeholderData: (anterior) => anterior,
   })
@@ -126,21 +126,7 @@ export default function HistorialDeStock({ productoId, depositoId = null, conDep
             })}
           </ul>
 
-          {total > filas.length && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-borde pt-2 text-xs text-piedra-500">
-              <span>
-                Los últimos {numero.format(filas.length)} de {numero.format(total)}.
-              </span>
-              <button
-                type="button"
-                onClick={() => setLimite(limite + DE_A)}
-                disabled={historia.isFetching}
-                className="font-medium text-marca-700 hover:underline disabled:opacity-40"
-              >
-                {historia.isFetching ? 'Trayendo…' : 'Ver más'}
-              </button>
-            </div>
-          )}
+          <Paginador pagina={pagina} total={total} cargando={historia.isFetching} className="border-t border-borde px-0" />
         </div>
       )}
     </div>

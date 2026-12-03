@@ -28,6 +28,8 @@ import { boton, botonChico } from '@/estilos'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, filtrarFilas, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   Órdenes de compra internas — pedido de Lucas del 07/10, con su modelo
@@ -99,13 +101,14 @@ export default function OrdenesInternas() {
 
   const sectores = useQuery({ queryKey: ['sectores'], queryFn: listarSectores })
   const lista = useQuery({ queryKey: ['ordenes-internas', filtro], queryFn: () => listarOrdenes(filtro) })
-  // Las 200 últimas del estado elegido ya están en pantalla: se filtran acá.
+  // Todas las del estado elegido ya están en pantalla: se filtran acá y se muestran de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const visibles = filtrarFilas(lista.data ?? [], filtros, {
     fecha: (o) => o.fecha,
     persona: (o) => [o.cliente, o.emite, o.recibe].filter(Boolean).join(' '),
     numero: (o) => numeroDeOrden(o.numero),
   })
+  const enPantalla = usePaginaEnPantalla(`ordenes-internas-${filtro ?? 'todos'}`, visibles, [filtros])
   const detalle = useQuery({
     queryKey: ['orden-interna', abierta],
     queryFn: () => obtenerOrden(abierta!),
@@ -378,35 +381,38 @@ export default function OrdenesInternas() {
           </p>
         </div>
       ) : (
-        <ul className="divide-y divide-piedra-100 rounded-xl bg-white shadow-sm ring-1 ring-borde">
-          {visibles.map((o) => (
-            <li key={o.id}>
-              <button
-                onClick={() => {
-                  setForm(null)
-                  setAbierta(o.id)
-                }}
-                className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-marca-50 ${
-                  abierta === o.id ? 'bg-marca-50' : ''
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block font-medium text-tinta">
-                    N° {numeroDeOrden(o.numero)} · {fechaCorta(o.fecha)}
+        <>
+          <ul className="divide-y divide-piedra-100 rounded-xl bg-white shadow-sm ring-1 ring-borde">
+            {enPantalla.filas.map((o) => (
+              <li key={o.id}>
+                <button
+                  onClick={() => {
+                    setForm(null)
+                    setAbierta(o.id)
+                  }}
+                  className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-marca-50 ${
+                    abierta === o.id ? 'bg-marca-50' : ''
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium text-tinta">
+                      N° {numeroDeOrden(o.numero)} · {fechaCorta(o.fecha)}
+                    </span>
+                    <span className="block text-xs text-piedra-500">
+                      {o.emite} → {o.recibe} · {numero.format(o.renglones)} {o.renglones === 1 ? 'renglón' : 'renglones'}
+                      {o.cliente ? ` · para ${o.cliente}` : ''}
+                    </span>
+                    {o.observacion && <span className="block text-xs break-words text-piedra-400">{o.observacion}</span>}
                   </span>
-                  <span className="block text-xs text-piedra-500">
-                    {o.emite} → {o.recibe} · {numero.format(o.renglones)} {o.renglones === 1 ? 'renglón' : 'renglones'}
-                    {o.cliente ? ` · para ${o.cliente}` : ''}
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${ESTADO_ORDEN[o.estado].clase}`}>
+                    {ESTADO_ORDEN[o.estado].etiqueta}
                   </span>
-                  {o.observacion && <span className="block text-xs break-words text-piedra-400">{o.observacion}</span>}
-                </span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${ESTADO_ORDEN[o.estado].clase}`}>
-                  {ESTADO_ORDEN[o.estado].etiqueta}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
+        </>
       )}
     </div>
   )

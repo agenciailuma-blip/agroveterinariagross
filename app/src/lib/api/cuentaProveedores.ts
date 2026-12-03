@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -89,34 +90,43 @@ const aNumeros = <T extends object>(fila: T, claves: (keyof T)[]): T => {
 }
 
 export async function listarSaldos(): Promise<SaldoProveedor[]> {
-  const { data, error } = await supabase
-    .from('vista_saldo_proveedor')
-    .select('*')
-    .order('nombre')
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as SaldoProveedor[]).map((s) => aNumeros(s, ['saldo', 'vencido', 'a_cuenta']))
+  // Todos, de a mil (con una sola consulta el servidor corta en mil): la pantalla muestra de a 50.
+  const data = await todasLasFilas<SaldoProveedor>((desde, hasta) =>
+    supabase.from('vista_saldo_proveedor').select('*').order('nombre').order('proveedor_id').range(desde, hasta),
+  )
+  return data.map((s) => aNumeros(s, ['saldo', 'vencido', 'a_cuenta']))
 }
 
 export async function pendientesDe(proveedorId: string): Promise<Pendiente[]> {
-  const { data, error } = await supabase
-    .from('vista_pendiente_proveedor')
-    .select('origen, id, fecha, vencimiento, descripcion, signo, total, imputado, pendiente, vencida')
-    .eq('proveedor_id', proveedorId)
-    .neq('pendiente', 0)
-  if (error) throw new Error(error.message)
+  const data = await todasLasFilas<Pendiente>((desde, hasta) =>
+    supabase
+      .from('vista_pendiente_proveedor')
+      .select('origen, id, fecha, vencimiento, descripcion, signo, total, imputado, pendiente, vencida')
+      .eq('proveedor_id', proveedorId)
+      .neq('pendiente', 0)
+      .order('fecha')
+      .order('origen')
+      .order('id')
+      .range(desde, hasta),
+  )
   return ordenarParaPagar(
-    ((data ?? []) as Pendiente[]).map((p) => aNumeros(p, ['total', 'imputado', 'pendiente', 'signo'])),
+    data.map((p) => aNumeros(p, ['total', 'imputado', 'pendiente', 'signo'])),
   )
 }
 
 export async function movimientosDe(proveedorId: string): Promise<Movimiento[]> {
-  const { data, error } = await supabase
-    .from('vista_movimiento_proveedor')
-    .select('fecha, tipo, id, descripcion, debe, haber, detalle')
-    .eq('proveedor_id', proveedorId)
-    .order('fecha')
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as Movimiento[]).map((m) => aNumeros(m, ['debe', 'haber']))
+  // Todo el historial, de a mil: el saldo acumulado se calcula sobre todos.
+  const data = await todasLasFilas<Movimiento>((desde, hasta) =>
+    supabase
+      .from('vista_movimiento_proveedor')
+      .select('fecha, tipo, id, descripcion, debe, haber, detalle')
+      .eq('proveedor_id', proveedorId)
+      .order('fecha')
+      .order('tipo')
+      .order('id')
+      .range(desde, hasta),
+  )
+  return data.map((m) => aNumeros(m, ['debe', 'haber']))
 }
 
 export async function registrarPago(p: {

@@ -1,5 +1,7 @@
 import { supabase } from '@/lib/supabase'
-import { compararValores, sinEspaciosDeMas } from '@/lib/orden'
+import { sinEspaciosDeMas } from '@/lib/orden'
+import type { Orden } from '@/lib/orden'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
 import type { EstadoStock } from '@/lib/tipos'
 import { definirColchonTienda, definirSoloConsultar, definirVentaOnline, estadoEnTienda } from '@/lib/api/ventaOnline'
 import type { EstadoEnTienda } from '@/lib/api/ventaOnline'
@@ -97,7 +99,12 @@ export const UNIDADES = [
   'caja',
 ] as const
 
-const LIMITE_LISTADO = 100
+/** Una página de una lista que pagina la base (ver `lib/paginado.ts`). */
+export interface PedidoDePagina {
+  desde: number
+  hasta: number
+  orden: Orden
+}
 
 export interface ResultadoBaja {
   id: string
@@ -135,23 +142,30 @@ export async function restaurarProductos(ids: string[]): Promise<number> {
   poder listarlas acá haría que reaparezcan en el buscador del
   mostrador, que es justo lo que la baja evita.
 */
-export async function listarProductosDeBaja(texto: string) {
-  let q = supabase
-    .from('producto')
-    .select('id, codigo, nombre_interno, precio_venta, unidad_medida, eliminado_en', {
-      count: 'exact',
-    })
-    .not('eliminado_en', 'is', null)
-    .order('eliminado_en', { ascending: false })
-    .limit(LIMITE_LISTADO)
+export async function listarProductosDeBaja(texto: string, pagina: PedidoDePagina) {
+  const armar = (desde: number, hasta: number) => {
+    let q = supabase
+      .from('producto')
+      .select('id, codigo, nombre_interno, precio_venta, unidad_medida, eliminado_en', {
+        count: 'exact',
+      })
+      .not('eliminado_en', 'is', null)
+      .range(desde, hasta)
 
-  if (texto) {
-    const patron = `%${texto.replace(/[%_]/g, '')}%`
-    q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron}`)
+    if (texto) {
+      const patron = `%${texto.replace(/[%_]/g, '')}%`
+      q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron}`)
+    }
+    q = ordenarEnLaBase(
+      q,
+      pagina.orden,
+      { codigo: 'orden_codigo', producto: 'orden_nombre', precio: 'precio_venta', baja: 'eliminado_en' },
+      [['eliminado_en', false], ['id', true]],
+    )
+    return q
   }
 
-  const { data, error, count } = await q
-  if (error) throw new Error(error.message)
+  const { filas: data, total: count } = await pedirPagina<unknown>(armar, pagina)
 
   type Baja = {
     id: string
@@ -196,6 +210,7 @@ export async function listarProductos(
   categoriaId: string | null = null,
   marcaId: string | null = null,
   web: FiltroWeb = 'todos',
+  pagina: PedidoDePagina = { desde: 0, hasta: 49, orden: null },
 ) {
   const columnas =
     'producto_id, codigo, nombre_interno, nombre_publico, precio_venta, unidad_medida, cantidad, estado, activo, revisado_en, envase_id, disponible'
@@ -203,48 +218,54 @@ export async function listarProductos(
   /*
     «En la web» es lo que tiene prendido «Vender online» —lo mismo que
     pinta la marca Web de la fila—. Se filtra en la base y no sobre lo
-    que se ve: la lista trae de a 100.
+    que se ve: la lista va por páginas.
   */
   const canal = web === 'todos' ? null : await canalDeLaTienda()
-  if (web === 'en_web' && !canal) return { filas: [] as FilaListado[], total: 0, limite: LIMITE_LISTADO }
+  if (web === 'en_web' && !canal) return { filas: [] as FilaListado[], total: 0 }
   const conWeb = web !== 'todos' && !!canal
 
-  let q = supabase
-    .from('vista_stock')
-    .select(
-      conWeb
-        ? `${columnas}, web:canal_producto${web === 'en_web' ? '!inner' : ''}(producto_id)`
-        : columnas,
-      { count: 'exact' },
+  const armar = (desde: number, hasta: number) => {
+    let q = supabase
+      .from('vista_stock')
+      .select(
+        conWeb
+          ? `${columnas}, web:canal_producto${web === 'en_web' ? '!inner' : ''}(producto_id)`
+          : columnas,
+        { count: 'exact' },
+      )
+      .range(desde, hasta)
+
+    if (texto) {
+      // Se limpian los comodines de SQL para que un % tipeado por el
+      // usuario busque un % y no haga de comodín.
+      const patron = `%${texto.replace(/[%_]/g, '')}%`
+      q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron},nombre_publico.ilike.${patron}`)
+    }
+    if (soloSinRevisar) q = q.is('revisado_en', null)
+    if (categoriaId) q = q.eq('categoria_id', categoriaId)
+    if (marcaId) q = q.eq('marca_id', marcaId)
+    if (conWeb) {
+      q = q.eq('web.canal_id', canal).eq('web.publicar', true)
+      // Sin una fila prendida en la tienda: nunca se prendió, o se apagó.
+      if (web === 'no_en_web') q = q.is('web', null)
+    }
+
+    // Alfabético sin elegir nada (Lucas, 03/12). Antes iban primero los sin
+    // revisar y lo recién guardado se iba al fondo; para esos está el filtro.
+    // La base ordena todos, sin mirar espacios de más y con los números
+    // como números, y trae sólo la página.
+    q = ordenarEnLaBase(
+      q,
+      pagina.orden,
+      { codigo: 'orden_codigo', producto: 'orden_nombre', precio: 'precio_venta', stock: 'cantidad', estado: 'estado' },
+      [['orden_nombre', true], ['orden_codigo', true], ['producto_id', true]],
     )
-    // Alfabético (Lucas, 03/12). Antes iban primero los sin revisar y lo
-    // recién guardado se iba al fondo; para ver sólo esos está el filtro.
-    .order('nombre_interno')
-    .order('codigo')
-    .limit(LIMITE_LISTADO)
-
-  if (texto) {
-    // Se limpian los comodines de SQL para que un % tipeado por el
-    // usuario busque un % y no haga de comodín.
-    const patron = `%${texto.replace(/[%_]/g, '')}%`
-    q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron},nombre_publico.ilike.${patron}`)
-  }
-  if (soloSinRevisar) q = q.is('revisado_en', null)
-  if (categoriaId) q = q.eq('categoria_id', categoriaId)
-  if (marcaId) q = q.eq('marca_id', marcaId)
-  if (conWeb) {
-    q = q.eq('web.canal_id', canal).eq('web.publicar', true)
-    // Sin una fila prendida en la tienda: nunca se prendió, o se apagó.
-    if (web === 'no_en_web') q = q.is('web', null)
+    return q
   }
 
-  const { data, error, count } = await q
-  if (error) throw new Error(error.message)
+  const { filas: data, total: count } = await pedirPagina<unknown>(armar, pagina)
   const filas = ((data ?? []) as unknown as (FilaListado & { web?: unknown })[]).map(({ web: _web, ...f }) => f)
-  // La base pone primero los nombres con dos espacios; acá se reordena
-  // sin mirarlos, igual que el buscador del mostrador.
-  const ordenadas = (filas as FilaListado[]).sort((a, b) => compararValores(a.nombre_interno, b.nombre_interno))
-  return { filas: ordenadas, total: count ?? 0, limite: LIMITE_LISTADO }
+  return { filas: filas as FilaListado[], total: count ?? 0 }
 }
 
 export async function contarAvance() {

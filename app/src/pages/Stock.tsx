@@ -9,6 +9,8 @@ import type { FiltroStock } from '@/lib/api/stock'
 import { ESTADO_STOCK, moneda, numero } from '@/lib/tipos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import type { Columnas } from '@/lib/orden'
 
 /*
@@ -96,6 +98,7 @@ export default function Stock() {
     columnasDeOrden[`deposito-${d.id}`] = (f) => porDeposito.data?.get(f.producto_id)?.get(d.id) ?? 0
   }
   const orden = useOrden('stock', filas.data, columnasDeOrden, [porDeposito.data, columnasPorDeposito.length])
+  const enPantalla = usePaginaEnPantalla('stock', orden.filas, [filtro, debounced, deposito, orden.orden])
 
   if (!puedeVer) {
     return (
@@ -252,7 +255,7 @@ export default function Stock() {
               </tr>
             </thead>
             <tbody className="divide-y divide-piedra-100">
-              {orden.filas.map((f) => {
+              {enPantalla.filas.map((f) => {
                 const e = ESTADO_STOCK[f.estado]
                 /*
                   Cuánto costaría llevarlo al umbral bajo. Es una cuenta
@@ -352,6 +355,7 @@ export default function Stock() {
               })}
             </tbody>
           </table>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
         </div>
       )}
 

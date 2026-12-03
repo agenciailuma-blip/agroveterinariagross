@@ -31,6 +31,8 @@ import {
   type PedidoWeb,
   type Vista,
 } from '@/lib/api/pedidos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -90,6 +92,7 @@ export default function PedidosWeb() {
     // Los pedidos entran solos, sin que nadie toque nada acá.
     refetchInterval: 60_000,
   })
+  const enPantalla = usePaginaEnPantalla(`pedidos-web-${vista}`, pedidos.data ?? [])
 
   if (!puedeVer) {
     return (
@@ -176,7 +179,7 @@ export default function PedidosWeb() {
             </div>
           ) : (
             <ul className="space-y-2">
-              {filas.map((p) => (
+              {enPantalla.filas.map((p) => (
                 <FilaPedido
                   key={p.id}
                   p={p}
@@ -186,6 +189,7 @@ export default function PedidosWeb() {
               ))}
             </ul>
           )}
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
         </section>
 
         {elegido && (

@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
+import type { PedidoDePagina } from '@/lib/api/catalogo'
 
 export interface FilaCliente {
   id: string
@@ -86,25 +88,38 @@ export const CLIENTE_NUEVO: Partial<Cliente> = {
   activo: true,
 }
 
-export async function listarClientes(texto: string, soloConDeuda: boolean) {
-  let q = supabase
-    .from('cliente')
-    .select(
-      'id, codigo, nombre, numero_documento, condicion_iva_id, cuenta_corriente, activo, cuenta_corriente_saldo(saldo)',
-      { count: 'exact' },
+/*
+  Una página de clientes (de a 50), ordenada por la base sobre todos.
+  «Sólo con deuda» filtra en la base (saldo mayor a cero), para que el
+  total y las páginas sean ciertos: antes cortaba en 100 y después
+  descartaba los de saldo cero.
+*/
+export async function listarClientes(texto: string, soloConDeuda: boolean, pagina: PedidoDePagina) {
+  const armar = (desde: number, hasta: number) => {
+    let q = supabase
+      .from('cliente')
+      .select(
+        `id, codigo, nombre, numero_documento, condicion_iva_id, cuenta_corriente, activo, cuenta_corriente_saldo${soloConDeuda ? '!inner' : ''}(saldo)`,
+        { count: 'exact' },
+      )
+      .is('eliminado_en', null)
+      .range(desde, hasta)
+
+    if (texto.trim()) {
+      const patron = `%${texto.replace(/[%_]/g, '')}%`
+      q = q.or(`nombre.ilike.${patron},numero_documento.ilike.${patron},codigo.ilike.${patron}`)
+    }
+    if (soloConDeuda) q = q.eq('cuenta_corriente', true).gt('cuenta_corriente_saldo.saldo', 0)
+    q = ordenarEnLaBase(
+      q,
+      pagina.orden,
+      { cliente: 'orden_nombre', saldo: 'cuenta_corriente_saldo(saldo)' },
+      [['orden_nombre', true], ['id', true]],
     )
-    .is('eliminado_en', null)
-    .order('nombre')
-    .limit(100)
-
-  if (texto.trim()) {
-    const patron = `%${texto.replace(/[%_]/g, '')}%`
-    q = q.or(`nombre.ilike.${patron},numero_documento.ilike.${patron},codigo.ilike.${patron}`)
+    return q
   }
-  if (soloConDeuda) q = q.eq('cuenta_corriente', true)
 
-  const { data, error, count } = await q
-  if (error) throw new Error(error.message)
+  const { filas: data, total: count } = await pedirPagina<unknown>(armar, pagina)
 
   type Fila = Omit<FilaCliente, 'saldo'> & { cuenta_corriente_saldo: { saldo: number } | null }
   const filas = ((data ?? []) as unknown as Fila[]).map((c) => ({
@@ -112,10 +127,7 @@ export async function listarClientes(texto: string, soloConDeuda: boolean) {
     saldo: Number(c.cuenta_corriente_saldo?.saldo ?? 0),
   }))
 
-  return {
-    filas: soloConDeuda ? filas.filter((c) => c.saldo > 0) : filas,
-    total: count ?? 0,
-  }
+  return { filas, total: count ?? 0 }
 }
 
 export async function obtenerCliente(id: string) {
@@ -353,15 +365,24 @@ function traducir(mensaje: string) {
   return mensaje
 }
 
-export async function movimientosCuentaCorriente(clienteId: string): Promise<MovimientoCC[]> {
-  const { data, error } = await supabase
-    .from('movimiento_cuenta_corriente')
-    .select('id, tipo, importe, concepto, vencimiento, ocurrido_en, referencia_tipo, referencia_id, usuario:usuario_id(nombre)')
-    .eq('cliente_id', clienteId)
-    .order('ocurrido_en', { ascending: false })
-    .limit(200)
-  if (error) throw new Error(error.message)
-  return (data ?? []) as unknown as MovimientoCC[]
+/** Una página (de a 50) de los movimientos, el más nuevo primero. Antes, los últimos 200. */
+export async function movimientosCuentaCorriente(
+  clienteId: string,
+  pagina: { desde: number; hasta: number },
+): Promise<{ filas: MovimientoCC[]; total: number }> {
+  return pedirPagina<MovimientoCC>(
+    (desde, hasta) =>
+      supabase
+        .from('movimiento_cuenta_corriente')
+        .select('id, tipo, importe, concepto, vencimiento, ocurrido_en, referencia_tipo, referencia_id, usuario:usuario_id(nombre)', {
+          count: 'exact',
+        })
+        .eq('cliente_id', clienteId)
+        .order('ocurrido_en', { ascending: false })
+        .order('id', { ascending: false })
+        .range(desde, hasta),
+    pagina,
+  )
 }
 
 export async function registrarCobranza(datos: {

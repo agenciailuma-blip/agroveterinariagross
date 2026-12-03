@@ -25,7 +25,9 @@ import PendientesDeFacturar from '@/components/PendientesDeFacturar'
 import { emitirConCaea, estadoContingencia } from '@/lib/api/contingencia'
 import { moneda } from '@/lib/tipos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina, usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
@@ -72,12 +74,15 @@ export default function Facturacion() {
   })
   const hayCaea = !!contingencia.data?.vigente
 
-  // La búsqueda avanzada va a la base: la lista trae sólo los últimos 200.
+  // La búsqueda avanzada y el orden van a la base, que trae de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
+  const orden = useOrdenElegido('facturacion')
+  const pagina = usePagina('facturacion', [filtro, filtrosDiferidos, orden.orden])
   const comprobantes = useQuery({
-    queryKey: ['comprobantes', filtro, filtrosDiferidos],
-    queryFn: () => listarComprobantes(filtro, filtrosDiferidos),
+    queryKey: ['comprobantes', filtro, filtrosDiferidos, orden.orden, pagina.desde],
+    queryFn: () =>
+      listarComprobantes(filtro, filtrosDiferidos, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
     enabled: puedeVer,
     placeholderData: (antes) => antes,
   })
@@ -186,14 +191,7 @@ export default function Facturacion() {
   const trabajando =
     reintentar.isPending || facturar.isPending || devolver.isPending || porContingencia.isPending
 
-  const orden = useOrden('facturacion', comprobantes.data, {
-    estado: (c) => c.estado,
-    comprobante: (c) => `${c.tipo} ${String(c.punto_venta).padStart(5, '0')}-${String(c.numero).padStart(8, '0')}`,
-    receptor: (c) => c.receptor_nombre,
-    fecha: (c) => c.fecha,
-    total: (c) => c.total,
-    cae: (c) => c.cae,
-  })
+  const enPantallaSinFacturar = usePaginaEnPantalla('ventas-sin-facturar', sinFacturar.data ?? [])
 
   if (!puedeVer) {
     return (
@@ -203,7 +201,7 @@ export default function Facturacion() {
     )
   }
 
-  const filas = orden.filas
+  const filas = comprobantes.data?.filas ?? []
   const pendientes = sinFacturar.data ?? []
 
   return (
@@ -274,7 +272,7 @@ export default function Facturacion() {
           </div>
           <table className="w-full text-sm">
             <tbody className="divide-y divide-piedra-100">
-              {pendientes.map((v) => (
+              {enPantallaSinFacturar.filas.map((v) => (
                 <tr key={v.id}>
                   <td className="hidden px-5 py-2.5 font-mono text-xs text-piedra-400 sm:table-cell">{v.codigo}</td>
                   <td className="py-2.5 pr-3 pl-3 text-tinta sm:pl-0">
@@ -319,6 +317,7 @@ export default function Facturacion() {
               ))}
             </tbody>
           </table>
+          <Paginador pagina={enPantallaSinFacturar.pagina} total={enPantallaSinFacturar.total} className="border-t border-red-200" />
         </div>
       )}
 
@@ -445,6 +444,7 @@ export default function Facturacion() {
             ))}
           </tbody>
         </table>
+        <Paginador pagina={pagina} total={comprobantes.data?.total} cargando={comprobantes.isFetching} className="border-t border-borde" />
       </div>
 
       <p className="text-xs text-piedra-400">

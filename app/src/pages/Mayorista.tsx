@@ -49,6 +49,8 @@ import {
   type PedidoMayorista,
   type VistaMayorista,
 } from '@/lib/api/mayorista'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -166,6 +168,7 @@ export default function Mayorista() {
     // El local se entera solo de lo que manda el vendedor.
     refetchInterval: atiende ? 60_000 : false,
   })
+  const enPantalla = usePaginaEnPantalla(`mayorista-${vista}`, pedidos.data ?? [], [filtrosDiferidos])
 
   if (!vende && !atiende) {
     return (
@@ -281,7 +284,7 @@ export default function Mayorista() {
             </div>
           ) : (
             <ul className="space-y-2">
-              {filas.map((p) => (
+              {enPantalla.filas.map((p) => (
                 <FilaPedido
                   key={p.id}
                   p={p}
@@ -292,6 +295,7 @@ export default function Mayorista() {
               ))}
             </ul>
           )}
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
         </section>
 
         {elegido && (

@@ -23,6 +23,8 @@ import type { Cheque, DatosCheque, Vista } from '@/lib/api/cheques'
 import { enCastellano } from '@/lib/errores'
 import { moneda } from '@/lib/tipos'
 import { boton, botonChico, campo, tarjeta } from '@/estilos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -112,6 +114,8 @@ export default function Cheques() {
     const p = plazoDeDeposito(c.fecha_pago, hoy)
     return p.tipo === 'ultimos_dias' || p.tipo === 'vencido'
   })
+
+  const enPantalla = usePaginaEnPantalla(`cheques-${vista}`, visibles, [buscar])
 
   const seleccion = visibles.filter((c) => elegidos.has(c.id))
   const totalSeleccion = seleccion.reduce((s, c) => s + c.importe, 0)
@@ -257,7 +261,7 @@ export default function Cheques() {
           </p>
         )}
         <ul className="divide-y divide-piedra-100">
-          {visibles.map((c) => (
+          {enPantalla.filas.map((c) => (
             <Renglon
               key={c.id}
               c={c}
@@ -285,6 +289,7 @@ export default function Cheques() {
             />
           ))}
         </ul>
+        <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
       </div>
 
       {dialogo?.tipo === 'depositar' && (

@@ -10,6 +10,8 @@ import { enCastellano } from '@/lib/errores'
 import { abrirWhatsapp } from '@/lib/escritorio'
 import { campoDeFiltro, tarjeta } from '@/estilos'
 import { moneda } from '@/lib/tipos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -35,6 +37,7 @@ export default function Fiados() {
     queryFn: () => listarFiados(buscar, todos),
     enabled: puede,
   })
+  const enPantalla = usePaginaEnPantalla('fiados', fiados.data ?? [], [buscar.trim(), todos])
   const estadisticas = useQuery({ queryKey: ['fiados-estadisticas'], queryFn: estadisticasFiados, enabled: puede })
   const emisor = useQuery({ queryKey: ['emisor'], queryFn: datosEmisor, staleTime: 5 * 60_000 })
   const negocio = emisor.data?.nombre_fantasia || emisor.data?.razon_social || ''
@@ -105,9 +108,12 @@ export default function Fiados() {
         </div>
       ) : (
         <ul className={`${tarjeta} divide-y divide-piedra-100`}>
-          {filas.map((f) => (
+          {enPantalla.filas.map((f) => (
             <Fila key={f.persona_id} f={f} negocio={negocio} />
           ))}
+          <li>
+            <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
+          </li>
         </ul>
       )}
     </div>

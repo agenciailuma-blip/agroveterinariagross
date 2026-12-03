@@ -38,6 +38,8 @@ import { boton } from '@/estilos'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, filtrarFilas, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -91,13 +93,14 @@ export default function PedidosProveedor() {
   const [aviso, setAviso] = useState<string | null>(null)
 
   const lista = useQuery({ queryKey: ['pedidos-proveedor', filtro], queryFn: () => listarPedidos(filtro) })
-  // Los 200 últimos del estado elegido ya están en pantalla: se filtran acá.
+  // Todos los del estado elegido ya están en pantalla: se filtran acá y se muestran de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const visibles = filtrarFilas(lista.data ?? [], filtros, {
     fecha: (p) => p.fecha,
     persona: (p) => p.proveedor,
     numero: (p) => numeroDePedido(p.numero),
   })
+  const enPantalla = usePaginaEnPantalla(`pedidos-proveedor-${filtro ?? 'todos'}`, visibles, [filtros])
 
   function avisar(texto: string) {
     setAviso(texto)
@@ -211,33 +214,36 @@ export default function PedidosProveedor() {
           </p>
         </div>
       ) : (
-        <ul className="divide-y divide-piedra-100 rounded-xl bg-white shadow-sm ring-1 ring-borde">
-          {visibles.map((p) => (
-            <li key={p.id}>
-              <button
-                onClick={() => {
-                  setArmando(false)
-                  setAbierto(p.id)
-                }}
-                className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-marca-50 ${
-                  abierto === p.id ? 'bg-marca-50' : ''
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block font-medium text-tinta">
-                    N° {numeroDePedido(p.numero)} · {p.proveedor}
+        <>
+          <ul className="divide-y divide-piedra-100 rounded-xl bg-white shadow-sm ring-1 ring-borde">
+            {enPantalla.filas.map((p) => (
+              <li key={p.id}>
+                <button
+                  onClick={() => {
+                    setArmando(false)
+                    setAbierto(p.id)
+                  }}
+                  className={`flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-left hover:bg-marca-50 ${
+                    abierto === p.id ? 'bg-marca-50' : ''
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block font-medium text-tinta">
+                      N° {numeroDePedido(p.numero)} · {p.proveedor}
+                    </span>
+                    <span className="block text-xs text-piedra-500">
+                      {fechaCorta(p.fecha)} · {numero.format(p.renglones)} {p.renglones === 1 ? 'renglón' : 'renglones'}
+                      {p.total ? ` · ${moneda.format(p.total)}` : ''}
+                    </span>
+                    {p.observacion && <span className="block text-xs break-words text-piedra-400">{p.observacion}</span>}
                   </span>
-                  <span className="block text-xs text-piedra-500">
-                    {fechaCorta(p.fecha)} · {numero.format(p.renglones)} {p.renglones === 1 ? 'renglón' : 'renglones'}
-                    {p.total ? ` · ${moneda.format(p.total)}` : ''}
-                  </span>
-                  {p.observacion && <span className="block text-xs break-words text-piedra-400">{p.observacion}</span>}
-                </span>
-                <Estado estado={p.estado} llegoAlgo={p.llego_algo} />
-              </button>
-            </li>
-          ))}
-        </ul>
+                  <Estado estado={p.estado} llegoAlgo={p.llego_algo} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
+        </>
       )}
     </div>
   )

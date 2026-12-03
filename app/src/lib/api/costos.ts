@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -49,14 +50,18 @@ export interface CostoPorProveedor {
 const n = (x: unknown) => (x == null ? null : Number(x))
 
 export async function historialDeProducto(productoId: string): Promise<CompraDeProducto[]> {
-  const { data, error } = await supabase
-    .from('vista_historial_costo')
-    .select('*')
-    .eq('producto_id', productoId)
-    .order('fecha', { ascending: false })
-    .limit(100)
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as CompraDeProducto[]).map((c) => ({
+  // Todas las compras del producto (antes, las últimas 100): la línea las
+  // usa todas y la lista muestra de a 50.
+  const data = await todasLasFilas<CompraDeProducto>((desde, hasta) =>
+    supabase
+      .from('vista_historial_costo')
+      .select('*')
+      .eq('producto_id', productoId)
+      .order('fecha', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
+  return data.map((c) => ({
     ...c,
     cantidad: Number(c.cantidad),
     costo: Number(c.costo),
@@ -66,11 +71,13 @@ export async function historialDeProducto(productoId: string): Promise<CompraDeP
 }
 
 export async function costosPorProveedor(proveedorId: string | null): Promise<CostoPorProveedor[]> {
-  let q = supabase.from('vista_costo_por_proveedor').select('*')
-  if (proveedorId) q = q.eq('proveedor_id', proveedorId)
-  const { data, error } = await q.order('ultima_fecha', { ascending: false }).limit(2000)
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as CostoPorProveedor[]).map((c) => ({
+  // Todos, de a mil (antes pedía 2.000 y el servidor cortaba en mil).
+  const data = await todasLasFilas<CostoPorProveedor>((desde, hasta) => {
+    let q = supabase.from('vista_costo_por_proveedor').select('*')
+    if (proveedorId) q = q.eq('proveedor_id', proveedorId)
+    return q.order('ultima_fecha', { ascending: false }).order('producto_id').order('proveedor_id').range(desde, hasta)
+  })
+  return data.map((c) => ({
     ...c,
     ultimo_costo: Number(c.ultimo_costo),
     costo_anterior: n(c.costo_anterior),

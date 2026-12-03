@@ -22,6 +22,8 @@ import { Link } from 'react-router-dom'
 import { boton } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   Proveedores — puntos 5 y 4 de Lucas.
@@ -79,6 +81,7 @@ export default function Proveedores() {
     },
     [cuenta.data],
   )
+  const enPantalla = usePaginaEnPantalla('proveedores', orden.filas, [debounced, orden.orden])
 
   const baja = useMutation({
     mutationFn: darDeBajaProveedor,
@@ -200,7 +203,7 @@ export default function Proveedores() {
               </tr>
             </thead>
             <tbody className="divide-y divide-piedra-100">
-              {orden.filas.map((p) => (
+              {enPantalla.filas.map((p) => (
                 <tr key={p.id} className={p.activo ? '' : 'opacity-50'}>
                   <td className="px-3 py-2.5 align-top sm:px-4">
                     <p className="font-medium text-tinta">{p.nombre}</p>
@@ -272,6 +275,7 @@ export default function Proveedores() {
               ))}
             </tbody>
           </table>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
         </div>
       )}
 

@@ -19,6 +19,8 @@ import { moneda, numero } from '@/lib/tipos'
 import { tarjeta } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -211,6 +213,7 @@ function Deuda() {
     atraso: (f) => diasDeAtraso(f.vencimiento_mas_antiguo),
     telefono: (f) => f.telefono,
   })
+  const enPantalla = usePaginaEnPantalla('reporte-deuda', orden.filas, [orden.orden])
 
   if (isError) {
     return (
@@ -276,11 +279,12 @@ function Deuda() {
                   </tr>
                 </thead>
                 <tbody>
-                  {orden.filas.map((f) => (
+                  {enPantalla.filas.map((f) => (
                     <Fila key={f.cliente_id} f={f} />
                   ))}
                 </tbody>
               </table>
+              <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
             </div>
           </div>
         </>

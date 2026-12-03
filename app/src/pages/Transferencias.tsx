@@ -21,7 +21,9 @@ import { useTerminal } from '@/lib/terminal'
 import { numero } from '@/lib/tipos'
 import { boton, botonChico, campo, tarjeta } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
@@ -491,19 +493,15 @@ function NuevaTransferencia({
 
 function Historial({ puedeAnular, onAviso }: { puedeAnular: boolean; onAviso: (aviso: string) => void }) {
   const qc = useQueryClient()
-  // La búsqueda avanzada va a la base: la lista trae sólo las últimas 50.
+  // La búsqueda avanzada y el orden van a la base, que trae de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
+  const orden = useOrdenElegido('transferencias')
+  const pagina = usePagina('transferencias', [filtrosDiferidos, orden.orden])
   const transferencias = useQuery({
-    queryKey: ['transferencias', filtrosDiferidos],
-    queryFn: () => listarTransferencias(filtrosDiferidos),
+    queryKey: ['transferencias', filtrosDiferidos, orden.orden, pagina.desde],
+    queryFn: () => listarTransferencias(filtrosDiferidos, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
     placeholderData: (antes) => antes,
-  })
-  const orden = useOrden('transferencias', transferencias.data, {
-    numero: (t) => t.numero,
-    camino: (t) => `${t.origen} → ${t.destino}`,
-    productos: (t) => t.productos,
-    quien: (t) => t.usuario_nombre,
   })
   const [abierta, setAbierta] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -534,11 +532,11 @@ function Historial({ puedeAnular, onAviso }: { puedeAnular: boolean; onAviso: (a
     if (motivo) anular.mutate({ t, motivo })
   }
 
-  const filas = orden.filas
+  const filas = transferencias.data?.filas ?? []
 
   return (
     <div className={`${tarjeta} overflow-hidden`}>
-      <h2 className="px-5 pt-4 font-medium text-tinta">{hayFiltros(filtros) ? 'Las que cumplen la búsqueda' : 'Las últimas'}</h2>
+      <h2 className="px-5 pt-4 font-medium text-tinta">{hayFiltros(filtros) ? 'Las que cumplen la búsqueda' : 'Todas, la más nueva primero'}</h2>
       <div className="px-5 pt-2">
         <PanelDeFiltros
           valor={filtros}
@@ -646,6 +644,7 @@ function Historial({ puedeAnular, onAviso }: { puedeAnular: boolean; onAviso: (a
           </tbody>
         </table>
       </div>
+      <Paginador pagina={pagina} total={transferencias.data?.total} cargando={transferencias.isFetching} className="border-t border-borde" />
     </div>
   )
 }

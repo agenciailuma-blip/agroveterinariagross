@@ -16,6 +16,8 @@ import { mandarSolaACuentaCorriente } from '@/lib/api/facturaPorMail'
 import { abrirNoFiscal } from '@/lib/escritorio'
 import { moneda, numero } from '@/lib/tipos'
 import { botonChico, campo, tarjeta } from '@/estilos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -75,6 +77,8 @@ export default function PendientesDeFacturar({
   const [poniendoPrecios, setPoniendoPrecios] = useState<{ cliente: string; remitos: RemitoPorFacturar[] } | null>(null)
 
   const clientes = agruparPorCliente(pendientes.data ?? [])
+  // De a 50 clientes; cada uno con todos sus pendientes.
+  const enPantalla = usePaginaEnPantalla(`por-facturar-${tipo ?? 'todos'}`, clientes)
   if (!clientes.length) return null
 
   const alternar = (id: string) =>
@@ -93,7 +97,7 @@ export default function PendientesDeFacturar({
       </div>
 
       <div className="divide-y divide-borde">
-        {clientes.map((c) => {
+        {enPantalla.filas.map((c) => {
           const elegidos = c.remitos.filter((r) => !fuera.has(r.id))
           return (
             <div key={c.cliente_id} className="px-5 py-3">
@@ -142,6 +146,7 @@ export default function PendientesDeFacturar({
           )
         })}
       </div>
+      <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
 
       {poniendoPrecios && (
         <PonerPrecios

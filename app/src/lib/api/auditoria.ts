@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import { pedirPagina } from '@/lib/api/ordenEnLaBase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { aExcel, descargar, nombreDeArchivo } from '@/lib/importacion/exportar'
 import type { Celda } from '@/lib/importacion/exportar'
 
@@ -60,7 +62,6 @@ export interface Filtros {
   texto: string
 }
 
-export const LIMITE = 500
 
 /** Las fechas del filtro, como día entero en Oberá (UTC−3). */
 export function rangoDeFechas(desde: string, hasta: string): { desde: string | null; hasta: string | null } {
@@ -75,18 +76,43 @@ export function rangoDeFechas(desde: string, hasta: string): { desde: string | n
   return { desde: desde ? dia(desde) : null, hasta: fin }
 }
 
-export async function listarEventos(f: Filtros): Promise<Evento[]> {
+function argumentos(f: Filtros) {
   const { desde, hasta } = rangoDeFechas(f.desde, f.hasta)
-  const { data, error } = await supabase.rpc('registro_de_auditoria', {
+  return {
     p_desde: desde,
     p_hasta: hasta,
     p_usuario: f.usuarioId || null,
     p_tipo: f.tipo || null,
     p_texto: f.texto.trim() || null,
-    p_limite: LIMITE,
-  })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as Evento[]
+    p_limite: null,
+  }
+}
+
+/** Una página (de a 50), lo más reciente primero. Antes, los 500 más recientes y nada más. */
+export async function listarEventos(f: Filtros, pagina: { desde: number; hasta: number }): Promise<{ filas: Evento[]; total: number }> {
+  return pedirPagina<Evento>(
+    (desde, hasta) => ordenEstable(supabase.rpc('registro_de_auditoria', argumentos(f), { count: 'exact' })).range(desde, hasta),
+    pagina,
+  )
+}
+
+/*
+  Varios cambios de una misma operación comparten el momento: sin un
+  desempate, al pasar de página un renglón podía repetirse o faltar.
+*/
+function ordenEstable<Q extends { order: (c: string, o?: { ascending?: boolean; nullsFirst?: boolean }) => Q }>(q: Q): Q {
+  return q
+    .order('momento', { ascending: false })
+    .order('tipo')
+    .order('referencia', { nullsFirst: false })
+    .order('referencia_id', { nullsFirst: false })
+    .order('que')
+    .order('detalle', { nullsFirst: false })
+}
+
+/** Todo lo que cumple los filtros, de a mil: para bajar el Excel entero. */
+export async function todosLosEventos(f: Filtros): Promise<Evento[]> {
+  return todasLasFilas<Evento>((desde, hasta) => ordenEstable(supabase.rpc('registro_de_auditoria', argumentos(f))).range(desde, hasta))
 }
 
 /*

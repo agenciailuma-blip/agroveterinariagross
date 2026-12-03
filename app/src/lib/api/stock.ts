@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import type { EstadoStock } from '@/lib/tipos'
 
 /*
@@ -66,12 +67,16 @@ export async function listarStock(
   texto: string,
   depositoId: string | null = null,
 ): Promise<FilaStock[]> {
+  // Todos los que cumplen (de a mil; antes cortaba en 500): la pantalla
+  // los ordena por urgencia o por la columna elegida y muestra de a 50.
+  const armar = (desde: number, hasta: number) => {
   let q = origen(depositoId)
     .select(
       'producto_id, codigo, nombre_interno, unidad_medida, cantidad, umbral_bajo, umbral_critico, estado, precio_venta, costo, envase_id, disponible',
     )
     .eq('activo', true)
-    .limit(500)
+    .order('producto_id')
+    .range(desde, hasta)
 
   if (depositoId) q = q.eq('deposito_id', depositoId)
 
@@ -88,11 +93,10 @@ export async function listarStock(
     const patron = `%${texto.replace(/[%_]/g, '')}%`
     q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron}`)
   }
+  return q
+  }
 
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
-
-  const filas = (data ?? []) as FilaStock[]
+  const filas = await todasLasFilas<FilaStock>(armar)
   /*
     El orden se arma acá y no en SQL porque es por urgencia —un orden
     del negocio, no alfabético ni numérico— y expresarlo como un CASE

@@ -4,6 +4,7 @@ import type { Filtros } from '@/lib/filtros'
 import { aExcel, descargar, nombreDeArchivo } from '@/lib/importacion/exportar'
 import { ANCHOS_DE_LISTA, hojaDeLista, type ProductoDeLaPlanilla } from '@/lib/importacion/listaMayorista'
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { solicitarCae } from '@/lib/api/facturacion'
 
 /*
@@ -390,8 +391,9 @@ export async function mandarPedidoPorMail(pedidoId: string, destinatario: string
   cancelados dejan de cortarse a los 60 días: manda el rango elegido.
   El número busca el del pedido o el de su factura, proforma o remito.
 */
+// Todos los de la vista, de a mil (antes, la base cortaba en 300): la pantalla muestra de a 50.
 export async function listarPedidos(vista: VistaMayorista, filtros?: Filtros): Promise<PedidoMayorista[]> {
-  const { data, error } = await supabase.rpc('mayorista_pedidos', {
+  const argumentos = {
     p_vista: vista,
     ...(filtros && hayFiltros(filtros)
       ? {
@@ -401,9 +403,8 @@ export async function listarPedidos(vista: VistaMayorista, filtros?: Filtros): P
           p_numero: filtros.numero.trim() || null,
         }
       : {}),
-  })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as PedidoMayorista[]
+  }
+  return todasLasFilas<PedidoMayorista>((desde, hasta) => supabase.rpc('mayorista_pedidos', argumentos).range(desde, hasta))
 }
 
 /* Las cantidades que cambió el depósito. Las que quedan igual no se mandan. */

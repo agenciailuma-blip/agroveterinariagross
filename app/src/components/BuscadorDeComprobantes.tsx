@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -24,6 +24,8 @@ import { moneda, numero } from '@/lib/tipos'
 import { boton, botonChico, campoDeFiltro, tarjeta } from '@/estilos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -104,7 +106,19 @@ export default function BuscadorDeComprobantes({ modo }: { modo: Modo }) {
     total: (f) => f.signo * f.total,
   })
   const filas = orden.filas
-  const grupos = agruparPor(filas, b.agrupar)
+  const grupos = useMemo(() => agruparPor(filas, b.agrupar), [filas, b.agrupar])
+  /*
+    De a 50 (regla 17), en el orden en que se ven: grupo por grupo. Los
+    totales y subtotales son de toda la búsqueda; el título del grupo se
+    repite si sigue en la página siguiente, y su subtotal va donde termina.
+  */
+  const enOrden = useMemo(() => grupos.flatMap((g) => g.filas), [grupos])
+  const enPantalla = usePaginaEnPantalla(conPercepcion ? 'percepciones' : 'facturas-emitidas', enOrden, [
+    filtros,
+    b.agrupar,
+    orden.orden,
+  ])
+  const enLaPagina = useMemo(() => new Set(enPantalla.filas.map((f) => f.id)), [enPantalla.filas])
   const total = totalesDe(filas)
   const fechasAlReves = b.desde > b.hasta
 
@@ -312,15 +326,21 @@ export default function BuscadorDeComprobantes({ modo }: { modo: Modo }) {
                 </td>
               </tr>
             )}
-            {grupos.map((g) => (
-              <GrupoDeFilas
-                key={g.clave}
-                g={g}
-                conSubtotal={grupos.length > 1 || b.agrupar !== 'nada'}
-                conPercepcion={conPercepcion}
-                volver={volver}
-              />
-            ))}
+            {grupos.map((g) => {
+              const aca = g.filas.filter((f) => enLaPagina.has(f.id))
+              if (!aca.length) return null
+              return (
+                <GrupoDeFilas
+                  key={g.clave}
+                  g={g}
+                  filas={aca}
+                  terminaAca={enLaPagina.has(g.filas[g.filas.length - 1].id)}
+                  conSubtotal={grupos.length > 1 || b.agrupar !== 'nada'}
+                  conPercepcion={conPercepcion}
+                  volver={volver}
+                />
+              )
+            })}
           </tbody>
           {filas.length > 0 && (
             <tfoot className="border-t-2 border-tinta bg-piedra-50">
@@ -328,6 +348,7 @@ export default function BuscadorDeComprobantes({ modo }: { modo: Modo }) {
             </tfoot>
           )}
         </table>
+        <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
       </div>
     </div>
   )
@@ -367,11 +388,17 @@ function Dato({ k, v, fuerte }: { k: string; v: string; fuerte?: boolean }) {
 
 function GrupoDeFilas({
   g,
+  filas,
+  terminaAca,
   conSubtotal,
   conPercepcion,
   volver,
 }: {
   g: Grupo
+  /** Las del grupo que caen en esta página. */
+  filas: FilaBusqueda[]
+  /** Si la última del grupo está en esta página: ahí va el subtotal. */
+  terminaAca: boolean
   conSubtotal: boolean
   conPercepcion: boolean
   volver: string
@@ -385,10 +412,10 @@ function GrupoDeFilas({
           </td>
         </tr>
       )}
-      {g.filas.map((f) => (
+      {filas.map((f) => (
         <Fila key={f.id} f={f} conPercepcion={conPercepcion} volver={volver} />
       ))}
-      {conSubtotal && g.titulo && (
+      {conSubtotal && g.titulo && terminaAca && (
         <FilaTotal titulo={`Subtotal · ${g.totales.comprobantes}`} t={g.totales} conPercepcion={conPercepcion} />
       )}
     </>

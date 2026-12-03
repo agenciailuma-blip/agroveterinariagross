@@ -1,5 +1,6 @@
 import { sinEspaciosDeMas } from '@/lib/orden'
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
 import type { Filtros } from '@/lib/filtros'
 
@@ -84,12 +85,15 @@ const COLUMNAS =
   'tipo:tipo_comprobante_id(descripcion, clase, signo)'
 
 /**
-  Las últimas compras. Con la búsqueda avanzada, la base devuelve las que
-  cumplen, de cualquier fecha. «Estado» es la mercadería: recibida o no.
+  Todas las compras (de a mil), de la más nueva a la más vieja: la
+  pantalla suma el total, ordena por columna (el neto es una suma) y
+  muestra de a 50. Con la búsqueda avanzada, las que cumplen, de
+  cualquier fecha. «Estado» es la mercadería: recibida o no.
 */
-export async function listarCompras(limite = 100, filtros?: Filtros): Promise<FilaCompra[]> {
+export async function listarCompras(filtros?: Filtros): Promise<FilaCompra[]> {
   // Para buscar por proveedor, el proveedor tiene que estar sí o sí (inner).
   const conProveedor = !!filtros?.persona.trim()
+  return todasLasFilas<FilaCompra>((desde, hasta) => {
   let q = supabase
     .from('compra')
     .select(conProveedor ? COLUMNAS.replace('proveedor:proveedor_id(nombre)', 'proveedor:proveedor_id!inner(nombre)') : COLUMNAS)
@@ -104,13 +108,12 @@ export async function listarCompras(limite = 100, filtros?: Filtros): Promise<Fi
     if (filtros.estado === 'recibida') q = q.not('recibida_en', 'is', null)
     if (filtros.estado === 'sin_recibir') q = q.is('recibida_en', null)
   }
-  const { data, error } = await q
+  return q
     .order('fecha', { ascending: false })
     .order('creado_en', { ascending: false })
-    .limit(limite)
-
-  if (error) throw new Error(error.message)
-  return (data ?? []) as unknown as FilaCompra[]
+    .order('id')
+    .range(desde, hasta)
+  })
 }
 
 /*

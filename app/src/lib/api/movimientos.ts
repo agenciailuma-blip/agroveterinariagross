@@ -27,19 +27,32 @@ export interface Movimiento {
   registrado_offline: boolean
 }
 
+/**
+  Una página (de a 50) de los movimientos, el más nuevo primero. El total
+  viene en cada fila. Si la página ya no existe (hubo menos movimientos
+  de los que se esperaba), se trae la última.
+*/
 export async function movimientosDeProducto(
   productoId: string,
-  limite: number,
+  pagina: { desde: number; hasta: number },
   depositoId: string | null = null,
 ): Promise<{ filas: Movimiento[]; total: number }> {
-  const { data, error } = await supabase.rpc('movimientos_de_producto', {
-    p_producto_id: productoId,
-    p_deposito_id: depositoId,
-    p_limite: limite,
-  })
-  if (error) throw new Error(error.message)
   type Fila = Movimiento & { total: number }
-  const filas = (data ?? []) as Fila[]
+  const pedir = async (desde: number, hasta: number) => {
+    const { data, error } = await supabase
+      .rpc('movimientos_de_producto', { p_producto_id: productoId, p_deposito_id: depositoId, p_limite: null })
+      .range(desde, hasta)
+    if (error) throw new Error(error.message)
+    return (data ?? []) as Fila[]
+  }
+  let filas = await pedir(pagina.desde, pagina.hasta)
+  if (!filas.length && pagina.desde > 0) {
+    const uno = await pedir(0, 0)
+    const total = uno.length ? Number(uno[0].total) : 0
+    const porPagina = pagina.hasta - pagina.desde + 1
+    const desde = Math.max(0, Math.ceil(total / porPagina) - 1) * porPagina
+    filas = await pedir(desde, desde + porPagina - 1)
+  }
   return {
     filas: filas.map(({ total: _total, ...f }) => ({ ...f, cantidad: Number(f.cantidad), saldo: Number(f.saldo) })),
     total: filas.length ? Number(filas[0].total) : 0,

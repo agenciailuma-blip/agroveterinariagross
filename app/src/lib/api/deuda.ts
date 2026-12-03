@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -48,14 +49,16 @@ export interface DeudaDeCliente {
 }
 
 export async function deudaDeClientes(): Promise<DeudaDeCliente[]> {
-  const { data, error } = await supabase
-    .from('vista_deuda_antiguedad')
-    .select('*')
-    .gt('saldo', 0)
-    .order('saldo', { ascending: false })
-
-  if (error) throw new Error(error.message)
-  return (data ?? []) as DeudaDeCliente[]
+  // Todos, de a mil (con una sola consulta el servidor corta en mil): la pantalla muestra de a 50.
+  return todasLasFilas<DeudaDeCliente>((desde, hasta) =>
+    supabase
+      .from('vista_deuda_antiguedad')
+      .select('*')
+      .gt('saldo', 0)
+      .order('saldo', { ascending: false })
+      .order('cliente_id')
+      .range(desde, hasta),
+  )
 }
 
 export interface TotalesDeDeuda {

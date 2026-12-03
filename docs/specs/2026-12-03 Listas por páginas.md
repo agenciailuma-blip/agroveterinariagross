@@ -1,7 +1,7 @@
 ---
 tags: [spec, pantallas]
 fecha: 2026-12-03
-estado: espera el OK del usuario
+estado: programada (0.28.9, migración aplicada el 03/12 con OK)
 ---
 
 # Listas por páginas

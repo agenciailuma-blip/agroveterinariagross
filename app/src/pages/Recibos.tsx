@@ -12,6 +12,8 @@ import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
 import { useDiferido } from '@/lib/useDiferido'
 import { moneda } from '@/lib/tipos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   El registro de recibos: «¿le hicimos el recibo a fulano?», «¿qué es
@@ -33,6 +35,7 @@ export default function Recibos() {
     enabled: puede,
     placeholderData: (antes) => antes,
   })
+  const enPantalla = usePaginaEnPantalla('recibos', recibos.data ?? [], [filtrosDiferidos])
 
   if (!puede) {
     return (
@@ -96,10 +99,9 @@ export default function Recibos() {
           <p className="text-xs text-piedra-500">
             {filas.length === 1 ? 'Un recibo' : `${filas.length} recibos`} · {moneda.format(total)}
             {anulados > 0 && ` · ${anulados === 1 ? '1 anulado' : `${anulados} anulados`}, sin sumar`}
-            {filas.length >= 300 && ' · se muestran los últimos 300; usá la búsqueda avanzada para encontrar uno anterior'}
           </p>
           <ul className={`${tarjeta} divide-y divide-piedra-100`}>
-            {filas.map((r) => (
+            {enPantalla.filas.map((r) => (
               <li key={r.id} className="flex items-stretch">
                 <Link
                   to={`/recibo/${r.id}`}
@@ -142,6 +144,7 @@ export default function Recibos() {
               </li>
             ))}
           </ul>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
         </>
       )}
     </div>

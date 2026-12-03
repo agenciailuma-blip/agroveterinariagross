@@ -13,7 +13,9 @@ import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
 import { FILTROS_VACIOS, hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina, usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import { useDiferido } from '@/lib/useDiferido'
 
 /*
@@ -49,24 +51,18 @@ export default function Remitos() {
   const puedeVer = tienePermiso('facturacion.no_fiscal_ver')
   const puedeEmitir = tienePermiso('facturacion.no_fiscal_emitir')
 
-  // La búsqueda avanzada va a la base: la lista trae sólo los últimos 200.
+  // La búsqueda avanzada y el orden van a la base, que trae de a 50.
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS)
   const filtrosDiferidos = useDiferido(filtros)
-  const remitos = useQuery({
-    queryKey: ['remitos', filtrosDiferidos],
-    queryFn: () => listarNoFiscales('remito', filtrosDiferidos),
+  const orden = useOrdenElegido('remitos-logisticos')
+  const pagina = usePagina('remitos-logisticos', [filtrosDiferidos, orden.orden])
+  const consulta = useQuery({
+    queryKey: ['remitos', filtrosDiferidos, orden.orden, pagina.desde],
+    queryFn: () => listarNoFiscales('remito', filtrosDiferidos, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
     enabled: puedeVer,
     placeholderData: (antes) => antes,
   })
-  const orden = useOrden('remitos-logisticos', remitos.data, {
-    numero: (r) => numeroNoFiscal('remito', r.serie, r.numero),
-    fecha: (r) => r.fecha,
-    cliente: (r) => r.receptor_nombre,
-    destino: (r) => r.entrega_localidad,
-    transporte: (r) => r.transportista,
-    stock: (r) => (r.descuenta_stock ? 'descontado' : 'sin descontar'),
-    venta: (r) => r.venta_codigo,
-  })
+  const remitos = { ...consulta, data: consulta.data?.filas }
   const filtrando = hayFiltros(filtros)
 
   // La foto del remito firmado de cada uno, si ya la subieron.
@@ -82,6 +78,7 @@ export default function Remitos() {
     queryFn: remitosSinCobrar,
     enabled: puedeVer,
   })
+  const sinCobrarEnPantalla = usePaginaEnPantalla('remitos-sin-cobrar', sinCobrar.data ?? [])
 
   if (!puedeVer) {
     return (
@@ -134,7 +131,7 @@ export default function Remitos() {
             Salió del local y la venta todavía no se cobró.
           </p>
           <ul className="space-y-1.5">
-            {sinCobrar.data!.map((r) => (
+            {sinCobrarEnPantalla.filas.map((r) => (
               <li
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 px-3 py-2 text-sm"
@@ -162,6 +159,7 @@ export default function Remitos() {
               </li>
             ))}
           </ul>
+          <Paginador pagina={sinCobrarEnPantalla.pagina} total={sinCobrarEnPantalla.total} className="mt-2" />
         </section>
       )}
 
@@ -183,7 +181,7 @@ export default function Remitos() {
           />
         </div>
         <h2 className="mb-2 text-sm font-medium text-piedra-600">
-          {filtrando ? `Remitos que cumplen la búsqueda (${remitos.data?.length ?? 0})` : 'Últimos remitos logísticos'}
+          {filtrando ? `Remitos que cumplen la búsqueda (${consulta.data?.total ?? 0})` : 'Últimos remitos logísticos'}
         </h2>
         {remitos.isPending ? (
           <p className="text-sm text-piedra-500">Cargando…</p>
@@ -214,7 +212,7 @@ export default function Remitos() {
                 </tr>
               </thead>
               <tbody>
-                {orden.filas.map((r) => (
+                {(remitos.data ?? []).map((r) => (
                   <tr key={r.id} className="border-b border-piedra-100 last:border-0">
                     <td className="px-3 py-2 align-top">
                       <p className="whitespace-nowrap font-medium tabular-nums text-tinta">
@@ -311,6 +309,7 @@ export default function Remitos() {
                 ))}
               </tbody>
             </table>
+            <Paginador pagina={pagina} total={consulta.data?.total} cargando={consulta.isFetching} className="border-t border-borde" />
           </div>
         )}
       </section>

@@ -8,6 +8,8 @@ import { abrirPlanillaCaja } from '@/lib/escritorio'
 import { enCastellano } from '@/lib/errores'
 import { campoDeFiltro, tarjeta } from '@/estilos'
 import { moneda } from '@/lib/tipos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   Los cierres anteriores, para volver a mirar o reimprimir la planilla
@@ -25,6 +27,7 @@ export default function CierresDeCaja() {
     queryFn: () => listarCierres(desde, hasta),
     enabled: puede && !!desde && !!hasta,
   })
+  const enPantalla = usePaginaEnPantalla('cierres-de-caja', cierres.data ?? [], [desde, hasta])
 
   if (!puede) {
     return (
@@ -77,7 +80,7 @@ export default function CierresDeCaja() {
               ` · ${conDiferencia.length === 1 ? 'una cerró' : `${conDiferencia.length} cerraron`} con diferencia`}
           </p>
           <ul className={`${tarjeta} divide-y divide-piedra-100`}>
-            {filas.map((c) => {
+            {enPantalla.filas.map((c) => {
               const dif = c.diferencia ?? 0
               return (
                 <li key={c.id}>
@@ -131,6 +134,7 @@ export default function CierresDeCaja() {
               )
             })}
           </ul>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
         </>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -280,17 +281,20 @@ export interface CierreAnterior {
 
 /** Las cajas de un período, la más nueva primero. */
 export async function listarCierres(desde: string, hasta: string): Promise<CierreAnterior[]> {
-  const { data, error } = await supabase
-    .from('caja')
-    .select(
-      'id, estado, abierta_en, cerrada_en, monto_inicial, monto_declarado, monto_esperado, diferencia, terminal:terminal_id(nombre), cajero:cajero_id(nombre)',
-    )
-    .gte('abierta_en', `${desde}T00:00:00-03:00`)
-    .lte('abierta_en', `${hasta}T23:59:59-03:00`)
-    .order('abierta_en', { ascending: false })
-    .limit(500)
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as CierreAnterior[]).map((c) => ({
+  // Todas las del período, de a mil (antes cortaba en 500): la pantalla muestra de a 50.
+  const data = await todasLasFilas<CierreAnterior>((d, h) =>
+    supabase
+      .from('caja')
+      .select(
+        'id, estado, abierta_en, cerrada_en, monto_inicial, monto_declarado, monto_esperado, diferencia, terminal:terminal_id(nombre), cajero:cajero_id(nombre)',
+      )
+      .gte('abierta_en', `${desde}T00:00:00-03:00`)
+      .lte('abierta_en', `${hasta}T23:59:59-03:00`)
+      .order('abierta_en', { ascending: false })
+      .order('id')
+      .range(d, h),
+  )
+  return data.map((c) => ({
     ...c,
     monto_inicial: n(c.monto_inicial),
     monto_declarado: nn(c.monto_declarado),

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { limpiarCbu } from '@/lib/cbu'
 
 /*
@@ -77,23 +78,24 @@ export const PROVEEDOR_NUEVO: Omit<Proveedor, 'id'> = {
 const CAMPOS =
   'id, codigo, nombre, nombre_fantasia, condicion_iva_id, tipo_documento_id, numero_documento, domicilio, localidad, provincia, telefono, email, contacto, observaciones, cbu, alias, minimo_tipo, minimo_valor, activo'
 
+// Todos (de a mil): la pantalla ordena y muestra de a 50. Antes cortaba en 300.
 export async function listarProveedores(texto = ''): Promise<Proveedor[]> {
-  let q = supabase
-    .from('proveedor')
-    .select(CAMPOS)
-    .is('eliminado_en', null)
-    .order('nombre')
-    .limit(300)
-
-  if (texto.trim()) {
-    const patron = `%${texto.replace(/[%_]/g, '')}%`
-    q = q.or(`nombre.ilike.${patron},nombre_fantasia.ilike.${patron},numero_documento.ilike.${patron}`)
-  }
-
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
+  const data = await todasLasFilas<Proveedor>((desde, hasta) => {
+    let q = supabase
+      .from('proveedor')
+      .select(CAMPOS)
+      .is('eliminado_en', null)
+      .order('nombre')
+      .order('id')
+      .range(desde, hasta)
+    if (texto.trim()) {
+      const patron = `%${texto.replace(/[%_]/g, '')}%`
+      q = q.or(`nombre.ilike.${patron},nombre_fantasia.ilike.${patron},numero_documento.ilike.${patron}`)
+    }
+    return q
+  })
   // El mínimo llega como texto (numeric de la base).
-  return ((data ?? []) as Proveedor[]).map((p) => ({
+  return data.map((p) => ({
     ...p,
     minimo_valor: p.minimo_valor == null ? null : Number(p.minimo_valor),
   }))
@@ -101,15 +103,25 @@ export async function listarProveedores(texto = ''): Promise<Proveedor[]> {
 
 /** Cuántos productos tiene asignados cada proveedor. */
 export async function productosPorProveedor(): Promise<Map<string, number>> {
-  const { data, error } = await supabase
-    .from('producto')
-    .select('proveedor_id')
-    .not('proveedor_id', 'is', null)
-    .is('eliminado_en', null)
-  if (error) return new Map()
+  // De a mil: con una sola consulta el servidor cortaba en mil productos
+  // y la cuenta salía corta.
+  let data: { proveedor_id: string }[]
+  try {
+    data = await todasLasFilas<{ proveedor_id: string }>((desde, hasta) =>
+      supabase
+        .from('producto')
+        .select('proveedor_id')
+        .not('proveedor_id', 'is', null)
+        .is('eliminado_en', null)
+        .order('id')
+        .range(desde, hasta),
+    )
+  } catch {
+    return new Map()
+  }
 
   const cuenta = new Map<string, number>()
-  for (const f of data ?? []) {
+  for (const f of data) {
     const id = f.proveedor_id as string
     cuenta.set(id, (cuenta.get(id) ?? 0) + 1)
   }

@@ -29,13 +29,12 @@ export interface EstadoDeOrden<T> {
   alternar: (columna: string) => void
 }
 
-export function useOrden<T>(
-  tablaId: string,
-  filas: readonly T[] | undefined,
-  columnas: Columnas<T>,
-  /** Otros datos que usan las columnas (por ejemplo, una cuenta que llega aparte). */
-  dependencias: readonly unknown[] = [],
-): EstadoDeOrden<T> {
+/**
+  Sólo el orden elegido (y recordado), sin ordenar nada: para las listas
+  que ordena la base, que trae ya la página en ese orden. Se usa con
+  `ordenarEnLaBase` y el mismo `EncabezadoOrdenable`.
+*/
+export function useOrdenElegido(tablaId: string): { orden: Orden; alternar: (columna: string) => void } {
   const { perfil } = useAuth()
   const clave = claveOrden(perfil?.id, tablaId)
 
@@ -57,10 +56,23 @@ export function useOrden<T>(
     [clave],
   )
 
+  const orden = estado.clave === clave ? estado.orden : leerOrden(clave)
+  return useMemo(() => ({ orden, alternar }), [orden, alternar])
+}
+
+export function useOrden<T>(
+  tablaId: string,
+  filas: readonly T[] | undefined,
+  columnas: Columnas<T>,
+  /** Otros datos que usan las columnas (por ejemplo, una cuenta que llega aparte). */
+  dependencias: readonly unknown[] = [],
+): EstadoDeOrden<T> {
+  const { orden, alternar } = useOrdenElegido(tablaId)
+
   // Las funciones de las columnas se escriben en línea en cada pantalla;
   // el orden se recalcula cuando cambian las filas o el orden elegido.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ordenadas = useMemo(() => ordenarFilas(filas ?? [], estado.orden, columnas), [filas, estado.orden, ...dependencias])
+  const ordenadas = useMemo(() => ordenarFilas(filas ?? [], orden, columnas), [filas, orden, ...dependencias])
 
-  return { filas: ordenadas, orden: estado.orden, alternar }
+  return { filas: ordenadas, orden, alternar }
 }

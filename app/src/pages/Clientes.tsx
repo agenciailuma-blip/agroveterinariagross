@@ -21,7 +21,9 @@ import { TeclaAtajo } from '@/components/Atajos'
 import BotonBajarPlanilla from '@/components/BotonBajarPlanilla'
 import { bajarPlanillaDeClientes } from '@/lib/api/planillas'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina, usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 type Pestania = 'datos' | 'cuenta'
 /** Todos los clientes, o sólo los que deben algo vencido, con el detalle. */
@@ -58,14 +60,13 @@ export default function Clientes() {
     busqueda.current?.focus()
   }, [])
 
+  // La base ordena todos y trae de a 50 (reglas 16 y 17).
+  const orden = useOrdenElegido('clientes')
+  const pagina = usePagina('clientes', [debounced, soloConDeuda, orden.orden])
   const listado = useQuery({
-    queryKey: ['clientes', debounced, soloConDeuda],
-    queryFn: () => listarClientes(debounced, soloConDeuda),
-  })
-  // Ordena los que se ven (la lista trae de a 100, según lo buscado).
-  const orden = useOrden('clientes', listado.data?.filas, {
-    cliente: (c) => c.nombre,
-    saldo: (c) => (c.cuenta_corriente ? c.saldo : null),
+    queryKey: ['clientes', debounced, soloConDeuda, orden.orden, pagina.desde],
+    queryFn: () => listarClientes(debounced, soloConDeuda, { desde: pagina.desde, hasta: pagina.hasta, orden: orden.orden }),
+    placeholderData: (antes) => antes,
   })
 
   const vencidos = useQuery({
@@ -79,6 +80,8 @@ export default function Clientes() {
     const buscado = debounced.toLowerCase()
     return buscado ? todos.filter((c) => c.nombre.toLowerCase().includes(buscado)) : todos
   }, [vencidos.data, debounced])
+
+  const vencidosEnPantalla = usePaginaEnPantalla('clientes-vencidos', clientesConVencidos, [debounced])
 
   const referencias = useQuery({
     queryKey: ['referencias-fiscales'],
@@ -281,7 +284,10 @@ export default function Clientes() {
                   {debounced ? 'No hay clientes con vencidos que coincidan.' : 'Nadie debe nada vencido.'}
                 </p>
               ) : (
-                <ListaVencidos clientes={clientesConVencidos} seleccionado={seleccionado} onAbrir={abrir} />
+                <>
+                  <ListaVencidos clientes={vencidosEnPantalla.filas} seleccionado={seleccionado} onAbrir={abrir} />
+                  <Paginador pagina={vencidosEnPantalla.pagina} total={vencidosEnPantalla.total} className="border-t border-borde" />
+                </>
               )
             ) : (
               <table className="w-full text-sm">
@@ -304,7 +310,7 @@ export default function Clientes() {
                       </td>
                     </tr>
                   )}
-                  {orden.filas.map((c) => (
+                  {(listado.data?.filas ?? []).map((c) => (
                     <tr
                       key={c.id}
                       onClick={() => abrir(c.id)}
@@ -334,6 +340,9 @@ export default function Clientes() {
                   ))}
                 </tbody>
               </table>
+            )}
+            {vista !== 'vencidos' && (
+              <Paginador pagina={pagina} total={listado.data?.total} cargando={listado.isFetching} className="border-t border-borde" />
             )}
           </div>
         </div>

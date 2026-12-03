@@ -30,6 +30,8 @@ import {
 import { enCastellano } from '@/lib/errores'
 import { moneda } from '@/lib/tipos'
 import { boton, botonChico, campo, tarjeta } from '@/estilos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -125,6 +127,7 @@ export default function MayoristaCobros() {
     enabled: arma || acepta,
     refetchInterval: acepta ? 60_000 : false,
   })
+  const enPantalla = usePaginaEnPantalla(`ordenes-recibo-${vista}`, ordenes.data ?? [])
 
   if (!arma && !acepta) {
     return (
@@ -221,7 +224,7 @@ export default function MayoristaCobros() {
         </div>
       ) : (
         <ul className="space-y-2">
-          {filas.map((o) => (
+          {enPantalla.filas.map((o) => (
             <FilaOrden
               key={o.id}
               o={o}
@@ -239,6 +242,7 @@ export default function MayoristaCobros() {
           ))}
         </ul>
       )}
+      <Paginador pagina={enPantalla.pagina} total={enPantalla.total} />
     </div>
   )
 }

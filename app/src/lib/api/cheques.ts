@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -216,14 +217,16 @@ const aNumero = (c: Cheque): Cheque => ({
 
 export type Vista = 'cartera' | 'propios' | 'todos'
 
+/** Todos los de la vista, de a mil (antes, «todos» cortaba en 300): la pantalla muestra de a 50. */
 export async function listarCheques(vista: Vista): Promise<Cheque[]> {
-  let q = supabase.from('vista_cheque').select('*')
-  if (vista === 'cartera') q = q.eq('estado', 'en_cartera').order('fecha_pago').order('importe', { ascending: false })
-  else if (vista === 'propios') q = q.eq('estado', 'emitido').order('fecha_pago')
-  else q = q.order('creado_en', { ascending: false }).limit(300)
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as Cheque[]).map(aNumero)
+  const filas = await todasLasFilas<Cheque>((desde, hasta) => {
+    let q = supabase.from('vista_cheque').select('*')
+    if (vista === 'cartera') q = q.eq('estado', 'en_cartera').order('fecha_pago').order('importe', { ascending: false })
+    else if (vista === 'propios') q = q.eq('estado', 'emitido').order('fecha_pago')
+    else q = q.order('creado_en', { ascending: false })
+    return q.order('id').range(desde, hasta)
+  })
+  return filas.map(aNumero)
 }
 
 /** Los cheques que se pueden endosar: los de la cartera, con sus datos completos. */
@@ -311,10 +314,12 @@ export interface RenglonCalendario {
   referencia: string
 }
 
+// Todo, de a mil: con una sola consulta el servidor cortaba en mil renglones.
 export async function listarCalendario(): Promise<RenglonCalendario[]> {
-  const { data, error } = await supabase.from('vista_calendario').select('*')
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as RenglonCalendario[]).map((r) => ({ ...r, importe: Number(r.importe) }))
+  const filas = await todasLasFilas<RenglonCalendario>((desde, hasta) =>
+    supabase.from('vista_calendario').select('*').order('fecha').order('tipo').order('referencia').order('importe').range(desde, hasta),
+  )
+  return filas.map((r) => ({ ...r, importe: Number(r.importe) }))
 }
 
 export interface DiaCalendario {

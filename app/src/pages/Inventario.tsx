@@ -18,6 +18,8 @@ import { useTerminal } from '@/lib/terminal'
 import { moneda, numero } from '@/lib/tipos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   Toma de inventario por sectores.
@@ -76,6 +78,7 @@ function Listado({ onAbrir }: { onAbrir: (id: string) => void }) {
     diferencias: (t) => t.con_diferencia,
     valor: (t) => t.diferencia_valorizada,
   })
+  const tomasEnPantalla = usePaginaEnPantalla('tomas-inventario', orden.filas, [orden.orden])
   const elegido = deposito ?? depositoPropuesto(activos, terminal?.deposito_id)
 
   const abrir = useMutation({
@@ -208,11 +211,12 @@ function Listado({ onAbrir }: { onAbrir: (id: string) => void }) {
                 </td>
               </tr>
             )}
-            {orden.filas.map((t) => (
+            {tomasEnPantalla.filas.map((t) => (
               <FilaToma key={t.id} t={t} onAbrir={onAbrir} conDeposito={variosDepositos} />
             ))}
           </tbody>
         </table>
+        <Paginador pagina={tomasEnPantalla.pagina} total={tomasEnPantalla.total} className="border-t border-borde" />
       </div>
     </div>
   )
@@ -307,6 +311,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
     diferencia: (l) => l.diferencia,
     costo: (l) => l.diferencia_valorizada,
   })
+  const lineasEnPantalla = usePaginaEnPantalla(`lineas-inventario-${id}`, ordenLineas.filas, [ordenLineas.orden])
 
   const resultados = useQuery({
     queryKey: ['buscar-contar', texto, toma?.deposito_id],
@@ -563,7 +568,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
                   </td>
                 </tr>
               )}
-              {ordenLineas.filas.map((l) => (
+              {lineasEnPantalla.filas.map((l) => (
                 <FilaConteo
                   key={l.id}
                   l={l}
@@ -573,6 +578,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
               ))}
             </tbody>
           </table>
+          <Paginador pagina={lineasEnPantalla.pagina} total={lineasEnPantalla.total} className="border-t border-borde" />
         </div>
       </div>
 

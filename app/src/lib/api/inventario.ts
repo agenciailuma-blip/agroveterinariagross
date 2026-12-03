@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 export interface TomaInventario {
   id: string
@@ -38,14 +39,11 @@ export interface LineaConteo {
   aplicado: boolean
 }
 
+/** Todas las tomas (de a mil; antes, las últimas 50): la pantalla muestra de a 50. */
 export async function listarTomas(): Promise<TomaInventario[]> {
-  const { data, error } = await supabase
-    .from('vista_inventario')
-    .select('*')
-    .order('abierto_en', { ascending: false })
-    .limit(50)
-  if (error) throw new Error(error.message)
-  return (data ?? []) as TomaInventario[]
+  return todasLasFilas<TomaInventario>((desde, hasta) =>
+    supabase.from('vista_inventario').select('*').order('abierto_en', { ascending: false }).order('id').range(desde, hasta),
+  )
 }
 
 export async function abrirToma(
@@ -64,14 +62,20 @@ export async function abrirToma(
   return data.id
 }
 
+/*
+  Todas las líneas de la toma, de a mil: con una sola consulta, una toma
+  de más de mil productos se veía (y se cerraba) con las primeras mil.
+*/
 export async function lineasDeToma(inventarioId: string): Promise<LineaConteo[]> {
-  const { data, error } = await supabase
-    .from('vista_inventario_linea')
-    .select('*')
-    .eq('inventario_id', inventarioId)
-    .order('contado_en', { ascending: false })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as LineaConteo[]
+  return todasLasFilas<LineaConteo>((desde, hasta) =>
+    supabase
+      .from('vista_inventario_linea')
+      .select('*')
+      .eq('inventario_id', inventarioId)
+      .order('contado_en', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
 }
 
 /*

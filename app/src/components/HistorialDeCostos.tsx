@@ -5,6 +5,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { historialDeProducto, puntosDeLaLinea, textoDeVariacion, variacion } from '@/lib/api/costos'
 import { enCastellano } from '@/lib/errores'
 import { moneda, numero } from '@/lib/tipos'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 /*
   El historial de costos, en la ficha del producto.
@@ -29,6 +31,7 @@ export default function HistorialDeCostos({ productoId }: { productoId: string }
     queryFn: () => historialDeProducto(productoId),
     enabled: abierto && puede,
   })
+  const enPantalla = usePaginaEnPantalla(`historial-costo-${productoId}`, historia.data ?? [])
 
   if (!puede) return null
 
@@ -107,7 +110,7 @@ export default function HistorialDeCostos({ productoId }: { productoId: string }
             factura y la cantidad van debajo del proveedor.
           */}
           <ul className="divide-y divide-piedra-100 text-sm">
-            {filas.map((f) => (
+            {enPantalla.filas.map((f) => (
               <li key={f.id} className="flex items-start gap-3 py-1.5">
                 <span className="w-20 shrink-0 tabular-nums text-piedra-500">{fechaCorta(f.fecha)}</span>
                 <span className="min-w-0 flex-1">
@@ -130,6 +133,7 @@ export default function HistorialDeCostos({ productoId }: { productoId: string }
               </li>
             ))}
           </ul>
+          <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde px-0" />
         </div>
       )}
     </div>

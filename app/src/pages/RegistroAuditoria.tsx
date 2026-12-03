@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/auth/AuthProvider'
-import { bajarExcel, cambiosDe, ETIQUETA_TIPO, LIMITE, listarEventos, TIPOS } from '@/lib/api/auditoria'
+import { bajarExcel, cambiosDe, ETIQUETA_TIPO, listarEventos, TIPOS, todosLosEventos } from '@/lib/api/auditoria'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 import type { Evento, Filtros, TipoEvento } from '@/lib/api/auditoria'
 import { abrirComprobante, abrirNoFiscal, abrirPlanillaCaja } from '@/lib/escritorio'
 import { enCastellano } from '@/lib/errores'
@@ -56,11 +58,15 @@ export default function RegistroAuditoria() {
   const [texto, setTexto] = useState('')
   const [bajando, setBajando] = useState(false)
 
-  const eventos = useQuery({
-    queryKey: ['registro-auditoria', filtros],
-    queryFn: () => listarEventos(filtros),
+  // De a 50, lo más reciente primero; la base pagina (regla 17).
+  const pagina = usePagina('registro-auditoria', [filtros])
+  const consulta = useQuery({
+    queryKey: ['registro-auditoria', filtros, pagina.desde],
+    queryFn: () => listarEventos(filtros, pagina),
     enabled: puede,
+    placeholderData: (antes) => antes,
   })
+  const eventos = { ...consulta, data: consulta.data?.filas }
 
   // Las personas que aparecen, para el filtro. Se recuerdan las vistas,
   // así elegir una no hace desaparecer a las demás del desplegable.
@@ -162,7 +168,8 @@ export default function RegistroAuditoria() {
           onClick={async () => {
             setBajando(true)
             try {
-              await bajarExcel(filas)
+              // El Excel lleva todo lo que cumple los filtros, no sólo la página.
+              await bajarExcel(await todosLosEventos(filtros))
             } finally {
               setBajando(false)
             }
@@ -187,15 +194,14 @@ export default function RegistroAuditoria() {
         ) : (
           <>
             <p className="px-2 pb-2 text-xs text-piedra-500">
-              {filas.length === LIMITE
-                ? `Se muestran los ${LIMITE} más recientes: acotá las fechas para ver más atrás.`
-                : `${filas.length} ${filas.length === 1 ? 'renglón' : 'renglones'}.`}
+              {(consulta.data?.total ?? 0) === 1 ? '1 renglón.' : `${(consulta.data?.total ?? 0).toLocaleString('es-AR')} renglones.`}
             </p>
             <ul className="divide-y divide-piedra-100">
               {filas.map((e, i) => (
                 <Renglon key={`${e.momento}-${e.referencia_id}-${i}`} e={e} />
               ))}
             </ul>
+            <Paginador pagina={pagina} total={consulta.data?.total} cargando={consulta.isFetching} className="border-t border-borde" />
           </>
         )}
       </div>

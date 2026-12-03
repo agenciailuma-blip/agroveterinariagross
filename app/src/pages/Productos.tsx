@@ -35,7 +35,9 @@ import {
 } from '@/lib/api/ventaOnline'
 import type { EstadoEnTienda } from '@/lib/api/ventaOnline'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
-import { useOrden } from '@/lib/useOrden'
+import { useOrdenElegido } from '@/lib/useOrden'
+import { usePagina } from '@/lib/usePagina'
+import Paginador from '@/components/Paginador'
 
 const FORM_VACIO: EstadoFormulario = {
   campos: {
@@ -118,9 +120,21 @@ export default function Productos() {
     inputBusqueda.current?.focus()
   }, [])
 
+  // La base ordena todos y trae de a 50 (reglas 16 y 17).
+  const ordenListado = useOrdenElegido('productos')
+  const ordenBajas = useOrdenElegido('productos-dados-de-baja')
+  const paginaListado = usePagina('productos', [debounced, soloSinRevisar, categoriaId, marcaId, web, ordenListado.orden])
+  const paginaBajas = usePagina('productos-dados-de-baja', [debounced, ordenBajas.orden])
+
   const listado = useQuery({
-    queryKey: ['productos', debounced, soloSinRevisar, categoriaId, marcaId, web],
-    queryFn: () => listarProductos(debounced, soloSinRevisar, categoriaId, marcaId, web),
+    queryKey: ['productos', debounced, soloSinRevisar, categoriaId, marcaId, web, ordenListado.orden, paginaListado.desde],
+    queryFn: () =>
+      listarProductos(debounced, soloSinRevisar, categoriaId, marcaId, web, {
+        desde: paginaListado.desde,
+        hasta: paginaListado.hasta,
+        orden: ordenListado.orden,
+      }),
+    placeholderData: (antes) => antes,
   })
 
   /*
@@ -142,25 +156,13 @@ export default function Productos() {
   const avance = useQuery({ queryKey: ['avance-carga'], queryFn: contarAvance })
 
   const bajas = useQuery({
-    queryKey: ['productos-baja', debounced],
-    queryFn: () => listarProductosDeBaja(debounced),
+    queryKey: ['productos-baja', debounced, ordenBajas.orden, paginaBajas.desde],
+    queryFn: () =>
+      listarProductosDeBaja(debounced, { desde: paginaBajas.desde, hasta: paginaBajas.hasta, orden: ordenBajas.orden }),
     enabled: verBajas,
+    placeholderData: (antes) => antes,
   })
 
-  // Ordena los que se ven (la lista trae de a 100, con los filtros de arriba).
-  const ordenListado = useOrden('productos', listado.data?.filas, {
-    codigo: (p) => p.codigo,
-    producto: (p) => p.nombre_interno,
-    precio: (p) => Number(p.precio_venta),
-    stock: (p) => Number(p.cantidad),
-    estado: (p) => ESTADO_STOCK[p.estado].etiqueta,
-  })
-  const ordenBajas = useOrden('productos-dados-de-baja', bajas.data?.filas, {
-    codigo: (p) => p.codigo,
-    producto: (p) => p.nombre_interno,
-    precio: (p) => Number(p.precio_venta),
-    baja: (p) => p.eliminado_en,
-  })
   const ordenVisto = verBajas ? ordenBajas : ordenListado
 
   function avisar(texto: string) {
@@ -906,7 +908,7 @@ export default function Productos() {
                 )}
 
                 {verBajas &&
-                  ordenBajas.filas.map((p) => (
+                  (bajas.data?.filas ?? []).map((p) => (
                     <tr key={p.id} className="hover:bg-piedra-50">
                       {conCasillas && (
                         <td className={`px-4 py-2.5 ${soloSinFicha}`}>
@@ -933,7 +935,7 @@ export default function Productos() {
                   ))}
 
                 {!verBajas &&
-                  ordenListado.filas.map((p: FilaListado) => {
+                  (listado.data?.filas ?? []).map((p: FilaListado) => {
                     const estado = ESTADO_STOCK[p.estado]
                     const activa = p.producto_id === seleccionado
                     return (
@@ -1015,11 +1017,10 @@ export default function Productos() {
               </tbody>
             </table>
 
-            {!verBajas && listado.data && listado.data.total > listado.data.filas.length && (
-              <p className="border-t border-borde bg-piedra-50 px-4 py-2.5 text-center text-xs text-piedra-500">
-                Mostrando {listado.data.filas.length} de {numero.format(listado.data.total)}. Afiná
-                la búsqueda para ver el resto.
-              </p>
+            {verBajas ? (
+              <Paginador pagina={paginaBajas} total={bajas.data?.total} cargando={bajas.isFetching} className="border-t border-borde" />
+            ) : (
+              <Paginador pagina={paginaListado} total={listado.data?.total} cargando={listado.isFetching} className="border-t border-borde" />
             )}
           </div>
         </div>

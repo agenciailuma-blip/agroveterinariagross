@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase'
+import type { PedidoDePagina } from '@/lib/api/catalogo'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
 import type { Filtros } from '@/lib/filtros'
 
@@ -70,22 +72,31 @@ export interface LineaRegistrada {
   cantidad: number
 }
 
-/** Las últimas 50; con la búsqueda avanzada, las que cumplen, de cualquier fecha. */
-export async function listarEntradasSalidas(filtros?: Filtros): Promise<EntradaSalida[]> {
-  let q = supabase.from('vista_entrada_salida').select('*')
+/** Una página (de a 50), la más nueva primero; con la búsqueda avanzada, las que cumplen, de cualquier fecha. */
+export async function listarEntradasSalidas(
+  filtros: Filtros | undefined,
+  pagina: PedidoDePagina,
+): Promise<{ filas: EntradaSalida[]; total: number }> {
+  const armar = (desde: number, hasta: number) => {
+  let q = supabase.from('vista_entrada_salida').select('*', { count: 'exact' }).range(desde, hasta)
   if (filtros) {
     q = aplicarFiltros(q, filtros, { fecha: 'ocurrido_en', fechaConHora: true, numero: 'numero' })
     if (filtros.estado === 'vigente') q = q.is('anulada_en', null)
     if (filtros.estado === 'anulada') q = q.not('anulada_en', 'is', null)
     if (filtros.estado === 'entrada' || filtros.estado === 'salida') q = q.eq('sentido', filtros.estado)
   }
-  const { data, error } = await q.order('numero', { ascending: false }).limit(50)
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as EntradaSalida[]).map((e) => ({
-    ...e,
-    productos: Number(e.productos),
-    unidades: Number(e.unidades),
-  }))
+  return ordenarEnLaBase(
+    q,
+    pagina.orden,
+    { numero: 'numero', que: ['sentido', 'motivo_nombre'], productos: 'productos', quien: 'usuario_nombre' },
+    [['numero', false], ['id', false]],
+  )
+  }
+  const { filas, total } = await pedirPagina<EntradaSalida>(armar, pagina)
+  return {
+    filas: filas.map((e) => ({ ...e, productos: Number(e.productos), unidades: Number(e.unidades) })),
+    total,
+  }
 }
 
 export async function lineasDeEntradaSalida(id: string): Promise<LineaRegistrada[]> {

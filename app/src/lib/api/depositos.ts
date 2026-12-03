@@ -1,5 +1,8 @@
 import { supabase } from '@/lib/supabase'
+import type { PedidoDePagina } from '@/lib/api/catalogo'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import type { Filtros } from '@/lib/filtros'
 
 /*
@@ -98,10 +101,25 @@ export async function stockPorDeposito(productoIds: string[]): Promise<Map<strin
   const porProducto = new Map<string, Map<string, number>>()
   if (!productoIds.length) return porProducto
 
-  const { data, error } = await supabase.rpc('stock_por_deposito', { p_producto_ids: productoIds })
-  if (error) throw new Error(error.message)
+  // De a 300 productos (la lista de ids va en el pedido), y cada tanda
+  // entera de a mil: trae una fila por producto y depósito.
+  type Fila = { producto_id: string; deposito_id: string; cantidad: number }
+  const tandas: string[][] = []
+  for (let i = 0; i < productoIds.length; i += 300) tandas.push(productoIds.slice(i, i + 300))
+  const respuestas = await Promise.all(
+    tandas.map((ids) =>
+      todasLasFilas<Fila>((desde, hasta) =>
+        supabase
+          .rpc('stock_por_deposito', { p_producto_ids: ids })
+          .order('producto_id')
+          .order('deposito_id')
+          .range(desde, hasta),
+      ),
+    ),
+  )
+  const filas = respuestas.flat()
 
-  for (const f of (data ?? []) as { producto_id: string; deposito_id: string; cantidad: number }[]) {
+  for (const f of filas) {
     const fila = porProducto.get(f.producto_id) ?? new Map<string, number>()
     fila.set(f.deposito_id, Number(f.cantidad))
     porProducto.set(f.producto_id, fila)
@@ -139,21 +157,30 @@ export interface LineaTransferida {
   cantidad: number
 }
 
-/** Las últimas 50; con la búsqueda avanzada, las que cumplen, de cualquier fecha. */
-export async function listarTransferencias(filtros?: Filtros): Promise<Transferencia[]> {
-  let q = supabase.from('vista_transferencia').select('*')
+/** Una página (de a 50), la más nueva primero; con la búsqueda avanzada, las que cumplen, de cualquier fecha. */
+export async function listarTransferencias(
+  filtros: Filtros | undefined,
+  pagina: PedidoDePagina,
+): Promise<{ filas: Transferencia[]; total: number }> {
+  const armar = (desde: number, hasta: number) => {
+  let q = supabase.from('vista_transferencia').select('*', { count: 'exact' }).range(desde, hasta)
   if (filtros) {
     q = aplicarFiltros(q, filtros, { fecha: 'ocurrido_en', fechaConHora: true, numero: 'numero' })
     if (filtros.estado === 'vigente') q = q.is('anulada_en', null)
     if (filtros.estado === 'anulada') q = q.not('anulada_en', 'is', null)
   }
-  const { data, error } = await q.order('numero', { ascending: false }).limit(50)
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as Transferencia[]).map((t) => ({
-    ...t,
-    productos: Number(t.productos),
-    unidades: Number(t.unidades),
-  }))
+  return ordenarEnLaBase(
+    q,
+    pagina.orden,
+    { numero: 'numero', camino: ['origen', 'destino'], productos: 'productos', quien: 'usuario_nombre' },
+    [['numero', false], ['id', false]],
+  )
+  }
+  const { filas, total } = await pedirPagina<Transferencia>(armar, pagina)
+  return {
+    filas: filas.map((t) => ({ ...t, productos: Number(t.productos), unidades: Number(t.unidades) })),
+    total,
+  }
 }
 
 export async function lineasDeTransferencia(transferenciaId: string): Promise<LineaTransferida[]> {

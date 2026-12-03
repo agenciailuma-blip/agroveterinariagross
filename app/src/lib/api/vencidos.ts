@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -39,13 +40,16 @@ export interface ClienteConVencidos {
 }
 
 export async function comprobantesVencidos(): Promise<ComprobanteVencido[]> {
-  const { data, error } = await supabase
-    .from('vista_comprobantes_vencidos')
-    .select('movimiento_id, cliente_id, nombre, telefono, concepto, ocurrido_en, vencimiento, importe, pendiente, dias')
-    .order('vencimiento')
-
-  if (error) throw new Error(error.message)
-  return (data ?? []).map((f) => ({
+  // Todos, de a mil: se agrupan por cliente acá y la lista va por páginas en pantalla.
+  const data = await todasLasFilas<Omit<ComprobanteVencido, 'importe' | 'pendiente' | 'dias'> & Record<'importe' | 'pendiente' | 'dias', unknown>>((desde, hasta) =>
+    supabase
+      .from('vista_comprobantes_vencidos')
+      .select('movimiento_id, cliente_id, nombre, telefono, concepto, ocurrido_en, vencimiento, importe, pendiente, dias')
+      .order('vencimiento')
+      .order('movimiento_id')
+      .range(desde, hasta),
+  )
+  return data.map((f) => ({
     ...f,
     importe: Number(f.importe),
     pendiente: Number(f.pendiente),

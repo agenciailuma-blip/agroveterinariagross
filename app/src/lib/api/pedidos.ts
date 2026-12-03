@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { diaDeObera, solicitarCae } from '@/lib/api/facturacion'
 
 /*
@@ -192,10 +193,9 @@ export function pideRevision(p: PedidoWeb): boolean {
 
 // ─── Lo que se lee ───
 
+// Todos los de la vista, de a mil (antes, la base cortaba en 300): la pantalla muestra de a 50.
 export async function listarPedidos(vista: Vista): Promise<PedidoWeb[]> {
-  const { data, error } = await supabase.rpc('pedidos_web', { p_vista: vista })
-  if (error) throw new Error(error.message)
-  return (data ?? []) as PedidoWeb[]
+  return todasLasFilas<PedidoWeb>((desde, hasta) => supabase.rpc('pedidos_web', { p_vista: vista }).range(desde, hasta))
 }
 
 export async function reintegrosDe(pedidoId: string): Promise<Reintegro[]> {

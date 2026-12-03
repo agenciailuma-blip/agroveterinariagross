@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { hoyEnObera, sumarDias } from '@/lib/api/cheques'
 import { enlaceWhatsapp } from '@/lib/api/mayorista'
 import { moneda } from '@/lib/tipos'
@@ -113,9 +114,11 @@ export interface FilaFiado {
 }
 
 export async function listarFiados(texto: string, todos: boolean): Promise<FilaFiado[]> {
-  const { data, error } = await supabase.rpc('listar_fiados', { p_texto: texto.trim() || null, p_todos: todos })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as FilaFiado[]).map((f) => ({
+  // Todos, de a mil: la pantalla muestra de a 50.
+  const data = await todasLasFilas<FilaFiado>((desde, hasta) =>
+    supabase.rpc('listar_fiados', { p_texto: texto.trim() || null, p_todos: todos }).range(desde, hasta),
+  )
+  return data.map((f) => ({
     ...f,
     debe: Number(f.debe),
     vencido: Number(f.vencido),

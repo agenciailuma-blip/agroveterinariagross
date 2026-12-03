@@ -1,4 +1,7 @@
 import { supabase } from '@/lib/supabase'
+import type { PedidoDePagina } from '@/lib/api/catalogo'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import type { Listado } from '@/lib/importacion/exportar'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
 import type { Filtros } from '@/lib/filtros'
@@ -627,20 +630,40 @@ export interface FilaNoFiscal {
   venta_documentacion: string | null
 }
 
+/** Todo lo que cumple los filtros, en el orden elegido, de a mil: para bajar el Excel entero. */
+export async function todosLosNoFiscales(
+  tipo: TipoNoFiscal | 'todos',
+  filtros: Filtros | undefined,
+  orden: PedidoDePagina['orden'],
+): Promise<FilaNoFiscal[]> {
+  const todas: FilaNoFiscal[] = []
+  for (let desde = 0; ; desde += 1000) {
+    const { filas, total } = await listarNoFiscales(tipo, filtros, { desde, hasta: desde + 999, orden })
+    todas.push(...filas)
+    if (!filas.length || desde + 1000 >= total) return todas
+  }
+}
+
 /**
-  Los últimos 200 del tipo. Con filtros de la búsqueda avanzada, la base
-  devuelve los que cumplen, de cualquier fecha (no sólo entre los últimos).
+  Una página (de a 50) del tipo, del más nuevo al más viejo o en el orden
+  elegido, que pone la base sobre todos. Con filtros de la búsqueda
+  avanzada, los que cumplen, de cualquier fecha.
 */
-export async function listarNoFiscales(tipo: TipoNoFiscal | 'todos', filtros?: Filtros): Promise<FilaNoFiscal[]> {
+export async function listarNoFiscales(
+  tipo: TipoNoFiscal | 'todos',
+  filtros: Filtros | undefined,
+  pagina: PedidoDePagina,
+): Promise<{ filas: FilaNoFiscal[]; total: number }> {
+  const armar = (desde: number, hasta: number) => {
   let q = supabase
     .from('comprobante_no_fiscal')
     .select(
       `id, tipo_clave, serie, numero, fecha, receptor_nombre, total, estado, valido_hasta,
        entrega_localidad, transportista, descuenta_stock, facturar_despues, venta_id, convertido_en_comprobante_id,
        venta:venta_id(codigo, estado, documentacion)`,
+      { count: 'exact' },
     )
-    .order('creado_en', { ascending: false })
-    .limit(200)
+    .range(desde, hasta)
 
   if (tipo !== 'todos') q = q.eq('tipo_clave', tipo)
   if (filtros) {
@@ -652,12 +675,29 @@ export async function listarNoFiscales(tipo: TipoNoFiscal | 'todos', filtros?: F
       estado: 'estado',
     })
   }
+  return ordenarEnLaBase(
+    q,
+    pagina.orden,
+    {
+      tipo: 'tipo_clave',
+      numero: ['serie', 'numero'],
+      fecha: 'fecha',
+      cliente: 'receptor_nombre',
+      total: 'total',
+      estado: 'estado',
+      destino: 'entrega_localidad',
+      transporte: 'transportista',
+      stock: 'descuenta_stock',
+      venta: 'venta(codigo)',
+    },
+    [['creado_en', false], ['id', false]],
+  )
+  }
 
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
+  const { filas: data, total } = await pedirPagina<unknown>(armar, pagina)
 
   type V = { codigo: string; estado: string; documentacion: string }
-  return ((data ?? []) as unknown as (Omit<FilaNoFiscal, 'venta_codigo' | 'venta_estado' | 'venta_documentacion'> & {
+  const filas = (data as unknown as (Omit<FilaNoFiscal, 'venta_codigo' | 'venta_estado' | 'venta_documentacion'> & {
     venta: V | V[] | null
   })[]).map((f) => {
     const v = Array.isArray(f.venta) ? f.venta[0] : f.venta
@@ -669,6 +709,7 @@ export async function listarNoFiscales(tipo: TipoNoFiscal | 'todos', filtros?: F
       venta_documentacion: v?.documentacion ?? null,
     }
   })
+  return { filas, total }
 }
 
 /*
@@ -709,12 +750,16 @@ export interface RemitoSinCobrar {
   falta cobrarla.
 */
 export async function remitosSinCobrar(): Promise<RemitoSinCobrar[]> {
-  const { data, error } = await supabase
-    .from('remito_sin_cobrar')
-    .select('id, serie, numero, fecha, receptor_nombre, total, entrega_domicilio, entrega_localidad, venta_codigo, dias')
-    .order('dias', { ascending: false })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as RemitoSinCobrar[]).map((r) => ({
+  // Todos, de a mil: la pantalla muestra de a 50.
+  const data = await todasLasFilas<RemitoSinCobrar>((desde, hasta) =>
+    supabase
+      .from('remito_sin_cobrar')
+      .select('id, serie, numero, fecha, receptor_nombre, total, entrega_domicilio, entrega_localidad, venta_codigo, dias')
+      .order('dias', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
+  return data.map((r) => ({
     ...r,
     total: Number(r.total),
     dias: Number(r.dias),
@@ -742,14 +787,19 @@ export interface VentaParaRemitir {
   es trabajo aparte: hacerlo mal duplicaría la salida de stock.
 */
 export async function ventasParaRemitir(busqueda: string): Promise<VentaParaRemitir[]> {
-  const { data: conRemito } = await supabase
-    .from('comprobante_no_fiscal')
-    .select('venta_id')
-    .eq('tipo_clave', 'remito')
-    .neq('estado', 'anulado')
-    .not('venta_id', 'is', null)
+  // De a mil: con una sola consulta el servidor corta en mil sin avisar.
+  const conRemito = await todasLasFilas<{ venta_id: string }>((desde, hasta) =>
+    supabase
+      .from('comprobante_no_fiscal')
+      .select('venta_id')
+      .eq('tipo_clave', 'remito')
+      .neq('estado', 'anulado')
+      .not('venta_id', 'is', null)
+      .order('id')
+      .range(desde, hasta),
+  )
 
-  const yaTienen = new Set((conRemito ?? []).map((r) => r.venta_id as string))
+  const yaTienen = new Set(conRemito.map((r) => r.venta_id))
 
   let q = supabase
     .from('venta')

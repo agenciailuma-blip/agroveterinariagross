@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 
 /*
   La orden de compra interna. Pedido de Lucas del 07/10, con su modelo
@@ -88,9 +89,11 @@ export async function crearSector(nombre: string): Promise<Sector> {
 }
 
 export async function listarOrdenes(estado: EstadoOrden | null): Promise<FilaOrden[]> {
-  const { data, error } = await supabase.rpc('ordenes_internas', { p_estado: estado, p_limite: 200 })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as FilaOrden[]).map((f) => ({ ...f, numero: Number(f.numero), renglones: Number(f.renglones) }))
+  // Todas, de a mil (antes, las últimas 200): la pantalla muestra de a 50.
+  const data = await todasLasFilas<FilaOrden>((desde, hasta) =>
+    supabase.rpc('ordenes_internas', { p_estado: estado, p_limite: null }).range(desde, hasta),
+  )
+  return data.map((f) => ({ ...f, numero: Number(f.numero), renglones: Number(f.renglones) }))
 }
 
 export async function obtenerOrden(id: string): Promise<OrdenCompleta | null> {

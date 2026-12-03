@@ -1,4 +1,7 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
+import { ordenarEnLaBase, pedirPagina } from '@/lib/api/ordenEnLaBase'
+import type { PedidoDePagina } from '@/lib/api/catalogo'
 import { aplicarFiltros } from '@/lib/api/filtrosConsulta'
 import type { Filtros } from '@/lib/filtros'
 
@@ -92,14 +95,21 @@ export const ETIQUETA_SEMAFORO: Record<Semaforo, string> = {
   gris: 'Anulado',
 }
 
-/** Los últimos 200; con la búsqueda avanzada, los que cumplen, de cualquier fecha. */
-export async function listarComprobantes(filtro: 'pendientes' | 'todos', filtros?: Filtros): Promise<FilaComprobante[]> {
+/**
+  Una página (de a 50) de los comprobantes, del más nuevo al más viejo
+  o en el orden elegido, que pone la base sobre todos. Con la búsqueda
+  avanzada, los que cumplen, de cualquier fecha.
+*/
+export async function listarComprobantes(
+  filtro: 'pendientes' | 'todos',
+  filtros: Filtros | undefined,
+  pagina: PedidoDePagina,
+): Promise<{ filas: FilaComprobante[]; total: number }> {
+  const armar = (desde: number, hasta: number) => {
   let q = supabase
     .from('vista_comprobante_estado')
-    .select('*')
-    .order('fecha', { ascending: false })
-    .order('numero', { ascending: false })
-    .limit(200)
+    .select('*', { count: 'exact' })
+    .range(desde, hasta)
 
   // Lo que necesita acción: sin CAE todavía, o rechazado, o con CAEA sin informar.
   if (filtro === 'pendientes') {
@@ -114,10 +124,21 @@ export async function listarComprobantes(filtro: 'pendientes' | 'todos', filtros
       estado: 'estado',
     })
   }
-
-  const { data, error } = await q
-  if (error) throw new Error(error.message)
-  return (data ?? []) as FilaComprobante[]
+  return ordenarEnLaBase(
+    q,
+    pagina.orden,
+    {
+      estado: 'estado',
+      comprobante: ['tipo', 'punto_venta', 'numero'],
+      receptor: 'receptor_nombre',
+      fecha: 'fecha',
+      total: 'total',
+      cae: 'cae',
+    },
+    [['fecha', false], ['numero', false], ['id', false]],
+  )
+  }
+  return pedirPagina<FilaComprobante>(armar, pagina)
 }
 
 /** Una sola fila de la vista: para la vista del comprobante, que ofrece devolverlo. */
@@ -161,18 +182,26 @@ export function devolucionesPosibles(
   local del comprobante.
 */
 export async function ventasSinFacturar(): Promise<VentaSinFacturar[]> {
-  const { data: conComprobante } = await supabase
-    .from('comprobante')
-    .select('venta_id')
-    .neq('estado', 'anulado')
-    .not('venta_id', 'is', null)
+  // De a mil: con una sola consulta el servidor cortaba en mil
+  // comprobantes y una venta facturada después podía verse «sin factura».
+  const conComprobante = await todasLasFilas<{ venta_id: string }>((desde, hasta) =>
+    supabase
+      .from('comprobante')
+      .select('venta_id')
+      .neq('estado', 'anulado')
+      .not('venta_id', 'is', null)
+      .order('id')
+      .range(desde, hasta),
+  )
 
-  const yaFacturadas = new Set((conComprobante ?? []).map((c) => c.venta_id as string))
+  const yaFacturadas = new Set(conComprobante.map((c) => c.venta_id))
 
   // Sin permiso para verlos, la consulta vuelve vacía y el panel queda
   // como antes: todo lo que no tiene factura, a la vista.
-  const { data: pedidos } = await supabase.from('pedido_tienda').select('venta_id').eq('pagado_en_la_web', true)
-  const pedidosPagados = new Set((pedidos ?? []).map((p) => p.venta_id as string))
+  const pedidos = await todasLasFilas<{ venta_id: string }>((desde, hasta) =>
+    supabase.from('pedido_tienda').select('venta_id').eq('pagado_en_la_web', true).order('id').range(desde, hasta),
+  ).catch(() => [])
+  const pedidosPagados = new Set(pedidos.map((p) => p.venta_id))
 
   /*
     Sólo las que se cobraron CON la promesa de una factura.
@@ -184,16 +213,19 @@ export async function ventasSinFacturar(): Promise<VentaSinFacturar[]> {
     normales, y en dos semanas nadie lo mira. Un semáforo que grita
     siempre deja de ser un semáforo.
   */
-  const { data, error } = await supabase
-    .from('venta')
-    .select('id, codigo, total, ocurrido_en, cliente:cliente_id(nombre)')
-    .eq('estado', 'cobrada')
-    .eq('documentacion', 'fiscal')
-    .order('ocurrido_en', { ascending: false })
-    .limit(200)
-  if (error) throw new Error(error.message)
+  // Todas (antes, las últimas 200): la pantalla muestra de a 50.
+  const data = await todasLasFilas<VentaSinFacturar>((desde, hasta) =>
+    supabase
+      .from('venta')
+      .select('id, codigo, total, ocurrido_en, cliente:cliente_id(nombre)')
+      .eq('estado', 'cobrada')
+      .eq('documentacion', 'fiscal')
+      .order('ocurrido_en', { ascending: false })
+      .order('id')
+      .range(desde, hasta),
+  )
 
-  return ((data ?? []) as unknown as VentaSinFacturar[])
+  return data
     .filter((v) => !yaFacturadas.has(v.id) && vaAlPanelRojo(v, pedidosPagados))
     .map((v) => ({ ...v, pedido_web: pedidosPagados.has(v.id) }))
 }
