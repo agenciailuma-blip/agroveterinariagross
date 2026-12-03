@@ -1,7 +1,7 @@
 ---
 tags: [spec, facturacion]
 fecha: 2026-12-03
-estado: programado, espera OK para aplicar en la base
+estado: aplicado en la base y publicado (0.28.8) el 03/12
 ---
 
 # Al monotributista se le emite Factura A
