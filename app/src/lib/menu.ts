@@ -209,6 +209,16 @@ export const SECCIONES: Seccion[] = [
     pestanas: [{ a: '/reportes', etiqueta: 'Reportes', permiso: 'reportes.ver' }],
   },
   {
+    /*
+      Promos (03/12): juegos para la gente —la trivia con cartas, y más
+      adelante sorteos—. Cada uno con su enlace público.
+    */
+    id: 'promos',
+    etiqueta: 'Promos',
+    icono: 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 110-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 100-5C13 2 12 7 12 7z',
+    pestanas: [{ a: '/promos/trivias', etiqueta: 'Trivias', permiso: 'promos.administrar' }],
+  },
+  {
     id: 'administracion',
     etiqueta: 'Administración',
     icono:

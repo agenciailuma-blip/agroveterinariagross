@@ -54,6 +54,7 @@ import MayoristaLista from '@/pages/MayoristaLista'
 import MayoristaCobros from '@/pages/MayoristaCobros'
 import MayoristaEstadisticas from '@/pages/MayoristaEstadisticas'
 import Recibos from '@/pages/Recibos'
+import PromosTrivias from '@/pages/PromosTrivias'
 import Fiados from '@/pages/Fiados'
 import FiadoFicha from '@/pages/FiadoFicha'
 import ReciboImprimible from '@/pages/ReciboImprimible'
@@ -213,6 +214,7 @@ function Rutas() {
         <Route path="reportes" element={<Reportes />} />
         <Route path="cheques" element={<Cheques />} />
         <Route path="calendario" element={<Calendario />} />
+        <Route path="promos/trivias" element={<PromosTrivias />} />
       </Route>
       {/*
         Fuera del Layout a propósito: el comprobante se imprime, y no

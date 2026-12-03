@@ -3,4 +3,8 @@
 # Sin esto, entrar directo a /facturacion o refrescar la página en
 # cualquier pantalla que no sea la raíz devuelve 404: Cloudflare busca
 # un archivo que no existe, porque las rutas las maneja el navegador.
+# La página pública de Promos es otra: /promo/<dirección> la arma promo.html.
+# Va antes que la regla general, que si no se la queda.
+/promo/*  /promo.html  200
+
 /*  /index.html  200

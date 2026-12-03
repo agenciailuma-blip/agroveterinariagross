@@ -54,6 +54,17 @@ export default defineConfig({
   */
   build: {
     target: enTauri ? 'baseline-widely-available' : ['chrome109', 'firefox115'],
+    /*
+      Dos páginas: el sistema (index.html) y la página pública de Promos
+      (promo.html, /promo/<dirección>), que no carga el sistema ni pide
+      sesión. Comparten sólo lo que importan las dos.
+    */
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        promo: fileURLToPath(new URL('./promo.html', import.meta.url)),
+      },
+    },
   },
   plugins: [
     react(),
@@ -102,10 +113,30 @@ export default defineConfig({
         // qué está fresco y qué falta subir. Cachear respuestas de la
         // API además serviría datos viejos sin que nadie se entere.
         navigateFallback: '/index.html',
-        // La página de baja de los mails de novedades es suelta, no de la app.
-        navigateFallbackDenylist: [/^\/baja/],
+        // La página de baja de los mails de novedades y la de Promos son sueltas, no de la app.
+        navigateFallbackDenylist: [/^\/baja/, /^\/promo(\/|\.html|$)/],
       },
     })]),
+    /*
+      La página pública de Promos no registra el service worker del
+      sistema: si no, el teléfono de cada visitante se bajaría la
+      aplicación entera (varios MB) para jugar una trivia, en el wifi de
+      un evento. Se saca después de que el plugin de arriba lo agrega.
+    */
+    {
+      name: 'promo-sin-service-worker',
+      enforce: 'post',
+      generateBundle(_, paquete) {
+        const pagina = paquete['promo.html']
+        if (pagina?.type === 'asset' && typeof pagina.source === 'string') {
+          // Ni el service worker ni el manifiesto: que el celular del
+          // visitante no ofrezca «instalar» el sistema.
+          pagina.source = pagina.source
+            .replace(/<script[^>]*registerSW\.js[^>]*><\/script>/g, '')
+            .replace(/<link[^>]*rel="manifest"[^>]*>/g, '')
+        }
+      },
+    },
   ],
   resolve: {
     alias: {
