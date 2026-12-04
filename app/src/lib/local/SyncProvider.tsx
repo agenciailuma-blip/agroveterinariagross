@@ -92,6 +92,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           p_registros_recibidos: r.bajados,
           p_duracion_ms: r.duracion,
           p_resultado: r.fallidas ? 'parcial' : 'ok',
+          p_error_mensaje: r.fallidas ? r.trabada?.slice(0, 500) : undefined,
         })
       }
     } catch (e) {

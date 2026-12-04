@@ -799,7 +799,13 @@ async function yaHabiaLlegado(
   return data?.estado === 'cobrada'
 }
 
-type Subida = { enviadas: number; fallidas: number }
+/*
+  `trabada`: qué operación no pudo subir y qué dijo el servidor, la
+  primera de la vuelta. Va a la bitácora del servidor con el «parcial»:
+  hasta el 04/12 el parcial llegaba sin mensaje, y una operación de Caja
+  1 rechazada cada minuto durante tres horas no se veía desde ningún lado.
+*/
+type Subida = { enviadas: number; fallidas: number; trabada?: string }
 
 let subiendo: Promise<Subida> | null = null
 let siguiente: Promise<Subida> | null = null
@@ -853,6 +859,7 @@ async function subirLaCola(): Promise<Subida> {
 
   let enviadas = 0
   let fallidas = 0
+  let trabada: string | undefined
 
   for (const [, operaciones] of lotes) {
     operaciones.sort((a, b) => a.orden - b.orden)
@@ -882,12 +889,14 @@ async function subirLaCola(): Promise<Subida> {
           await db.outbox.update(op.id, { estado: op.estado })
           throw e
         }
+        const mensaje = e instanceof Error ? e.message : String(e)
         await db.outbox.update(op.id, {
           estado: 'error',
           intentos: op.intentos + 1,
-          ultimo_error: e instanceof Error ? e.message : String(e),
+          ultimo_error: mensaje,
         })
         fallidas++
+        trabada ??= `${op.tabla}: ${mensaje}`
         // Si falla una operación del lote, las siguientes dependen de
         // ella. Se corta y se reintenta entero la próxima vez.
         break
@@ -895,7 +904,7 @@ async function subirLaCola(): Promise<Subida> {
     }
   }
 
-  return { enviadas, fallidas }
+  return { enviadas, fallidas, trabada }
 }
 
 /*

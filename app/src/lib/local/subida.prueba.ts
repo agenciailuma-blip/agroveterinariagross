@@ -116,9 +116,14 @@ describe('lo que llega repetido a una venta ya cobrada', () => {
     servidor.tiene = { 'venta:v-1': { estado: 'anulada' } }
     await encolar('v-1', [lista('lp-1')])
 
-    await subirPendientes()
+    const r = await subirPendientes()
 
     expect(await db.outbox.count()).toBe(1)
+    // Lo que va a la bitácora del servidor con el «parcial».
+    expect(r).toMatchObject({
+      fallidas: 1,
+      trabada: 'aplicar_lista_a_venta: La venta esta anulada y ya no admite cambios de precio.',
+    })
   })
 
   it('una corrección con su cobro detrás sale de la cola', async () => {
