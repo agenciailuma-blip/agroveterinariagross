@@ -1,5 +1,5 @@
 ---
-actualizado: 2026-12-03
+actualizado: 2026-12-04
 estado: en curso
 ---
 
@@ -11,6 +11,8 @@ estado: en curso
 ---
 
 ## Dónde está todo, hoy
+
+**Tienda online en el dominio principal (04/12, en Cloudflare, sin versión nueva).** El worker de la tienda (`agroveterinaria-gross`) ya tenía `agroveterinariagross.com.ar` como dominio de Producción; se le agregó `www.agroveterinariagross.com.ar` (no existía). Verificado: los dos abren la tienda. Se cambia en Workers y Pages › agroveterinaria-gross › Dominios.
 
 **Programada la 0.29.1, sin publicar (03/12): arreglo del enlace de Promos y ajustes de la trivia.** Publicada la 0.29.0, `/promo/<dirección>` caía en «No encontramos esta trivia»: Cloudflare manda `/promo.html` a `/promo` con un 308 y se perdía la dirección; ahora la regla de [`_redirects`](../app/public/_redirects) apunta a `/promo` (que ya sirve la página). Pedidos de Gross tras la primera prueba: el premio puede ir vacío (lo escribe en la imagen: sin franja en la carta ni «Te llevás»); la aceptación de contacto deja de ser obligatoria (sin tildar juega igual y en *Participantes* figura «No quiere contacto», sin enlace al chat; columna en el Excel); y una pantalla nueva después de la edad, «¿Qué alimento le das?», una línea obligatoria (se ve debajo de la mascota, se busca y va al Excel). Base: [`20261203200000`](../supabase/migrations/20261203200000_promos_ajustes.sql), **aplicada el 03/12 con OK**, después de que pasara [`promos-trivia.sql`](../supabase/pruebas/promos-trivia.sql) (premio vacío, participar sin aceptar contacto y con alimento; sin dejar datos). Ojo: hasta publicar la 0.29.1, la página publicada (0.29.0) no manda el alimento y la base ahora lo pide, así que **no deja terminar de jugar**: publicar antes de usar la trivia. **Mirar después de publicar:** abrir `/promo/prueba-fran`.
 
