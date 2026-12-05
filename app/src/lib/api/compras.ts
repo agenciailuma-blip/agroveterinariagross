@@ -200,6 +200,28 @@ export function numeroDeComprobante(puntoVenta: number, numero: number): string 
   diferencia terminaría en el total y no cerraría con lo que el proveedor
   emitió.
 */
+/*
+  Un importe como se escribe en el papel: «312238,22», «312.238,22» o
+  «312238.22». Con coma, la coma es la de los centavos y los puntos son
+  de miles; sin coma, el punto es el de los centavos (el del teclado
+  numérico). Lo que no se entiende vale cero.
+
+  El campo guarda el texto tal cual y esto se usa sólo para la cuenta:
+  si guardara el número, al escribir «312238,» la coma se perdía en el
+  acto y no había forma de llegar a los centavos.
+*/
+export function importeEscrito(texto: string): number {
+  const t = texto.trim().replace(/\s/g, '')
+  const normal = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t
+  const n = Number(normal)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Un importe para dejarlo escrito en un campo: con coma, y vacío si es cero. */
+export function importeParaEscribir(n: number): string {
+  return n ? String(n).replace('.', ',') : ''
+}
+
 export function ivaSugerido(neto: number, porcentaje: number): number {
   if (!Number.isFinite(neto) || !Number.isFinite(porcentaje)) return 0
   return Math.round(neto * porcentaje) / 100

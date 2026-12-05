@@ -6,6 +6,8 @@ import { confirmar } from '@/components/Dialogo'
 import {
   alicuotasDeIva,
   anularCompra,
+  importeEscrito,
+  importeParaEscribir,
   ivaSugerido,
   listarCompras,
   numeroDeComprobante,
@@ -364,6 +366,22 @@ export default function Compras() {
   )
 }
 
+/*
+  Cada importe guarda también el texto como se está escribiendo: si el
+  campo mostrara el número, «312238,» volvía a «312238» en el acto y
+  los centavos no se podían cargar.
+*/
+type LineaEnPantalla = AlicuotaCargada & { netoTexto: string; ivaTexto: string }
+type TributoEnPantalla = TributoCargado & { importeTexto: string }
+
+const lineaNueva = (): LineaEnPantalla => ({
+  alicuota_iva_id: 5,
+  base_imponible: 0,
+  importe: 0,
+  netoTexto: '',
+  ivaTexto: '',
+})
+
 function FormularioDeCompra({
   onListo,
   onCancelar,
@@ -384,19 +402,14 @@ function FormularioDeCompra({
   const [numero, setNumero] = useState('')
   const [fecha, setFecha] = useState(hoy)
   const [vencimiento, setVencimiento] = useState('')
-  const [lineas, setLineas] = useState<AlicuotaCargada[]>([
-    { alicuota_iva_id: 5, base_imponible: 0, importe: 0 },
-  ])
+  const [lineas, setLineas] = useState<LineaEnPantalla[]>([lineaNueva()])
   const [noGravado, setNoGravado] = useState('')
   const [exento, setExento] = useState('')
-  const [tributos, setTributos] = useState<TributoCargado[]>([])
+  const [tributos, setTributos] = useState<TributoEnPantalla[]>([])
   const [observaciones, setObservaciones] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const numeroDe = (t: string) => {
-    const n = Number(t.replace(',', '.'))
-    return Number.isFinite(n) ? n : 0
-  }
+  const numeroDe = importeEscrito
 
   const total = useMemo(
     () =>
@@ -423,8 +436,12 @@ function FormularioDeCompra({
         observaciones,
         // Una línea en cero es una que se agregó y no se usó: no tiene
         // por qué viajar ni quedar guardada.
-        alicuotas: lineas.filter((l) => l.base_imponible > 0 || l.importe > 0),
-        tributos: tributos.filter((t) => t.importe > 0),
+        alicuotas: lineas
+          .filter((l) => l.base_imponible > 0 || l.importe > 0)
+          .map(({ alicuota_iva_id, base_imponible, importe }) => ({ alicuota_iva_id, base_imponible, importe })),
+        tributos: tributos
+          .filter((t) => t.importe > 0)
+          .map(({ descripcion, base_imponible, alicuota, importe }) => ({ descripcion, base_imponible, alicuota, importe })),
       }),
     onSuccess: onListo,
     onError: (e) => setError(enCastellano(e, 'No se pudo guardar la factura.')),
@@ -434,7 +451,7 @@ function FormularioDeCompra({
     !proveedorId || numeroDe(puntoVenta) <= 0 || numeroDe(numero) <= 0 || !fecha || total <= 0 ||
     (!!vencimiento && vencimiento < fecha)
 
-  function cambiarLinea(i: number, cambio: Partial<AlicuotaCargada>) {
+  function cambiarLinea(i: number, cambio: Partial<LineaEnPantalla>) {
     setLineas((ls) => ls.map((l, j) => (i === j ? { ...l, ...cambio } : l)))
   }
 
@@ -553,9 +570,11 @@ function FormularioDeCompra({
                 onChange={(e) => {
                   const id = Number(e.target.value)
                   const p = alicuotas.data?.find((a) => a.id === id)?.porcentaje ?? 0
+                  const iva = ivaSugerido(l.base_imponible, p)
                   cambiarLinea(i, {
                     alicuota_iva_id: id,
-                    importe: ivaSugerido(l.base_imponible, p),
+                    importe: iva,
+                    ivaTexto: importeParaEscribir(iva),
                   })
                 }}
                 className={campo}
@@ -571,11 +590,17 @@ function FormularioDeCompra({
             <label className="block min-w-32 flex-1">
               <span className="mb-1 block text-xs text-piedra-600">Neto</span>
               <input
-                value={l.base_imponible || ''}
+                value={l.netoTexto}
                 onChange={(e) => {
                   const neto = numeroDe(e.target.value)
                   const p = alicuotas.data?.find((a) => a.id === l.alicuota_iva_id)?.porcentaje ?? 0
-                  cambiarLinea(i, { base_imponible: neto, importe: ivaSugerido(neto, p) })
+                  const iva = ivaSugerido(neto, p)
+                  cambiarLinea(i, {
+                    netoTexto: e.target.value,
+                    base_imponible: neto,
+                    importe: iva,
+                    ivaTexto: importeParaEscribir(iva),
+                  })
                 }}
                 inputMode="decimal"
                 className={campo}
@@ -585,8 +610,10 @@ function FormularioDeCompra({
             <label className="block min-w-32 flex-1">
               <span className="mb-1 block text-xs text-piedra-600">IVA</span>
               <input
-                value={l.importe || ''}
-                onChange={(e) => cambiarLinea(i, { importe: numeroDe(e.target.value) })}
+                value={l.ivaTexto}
+                onChange={(e) =>
+                  cambiarLinea(i, { ivaTexto: e.target.value, importe: numeroDe(e.target.value) })
+                }
                 inputMode="decimal"
                 className={campo}
               />
@@ -606,7 +633,7 @@ function FormularioDeCompra({
 
       <button
         onClick={() =>
-          setLineas((ls) => [...ls, { alicuota_iva_id: 5, base_imponible: 0, importe: 0 }])
+          setLineas((ls) => [...ls, lineaNueva()])
         }
         className="mt-2 text-sm text-marca-700 hover:underline"
       >
@@ -694,10 +721,14 @@ function FormularioDeCompra({
             <label className="block min-w-32">
               <span className="mb-1 block text-xs text-piedra-600">Importe</span>
               <input
-                value={t.importe || ''}
+                value={t.importeTexto}
                 onChange={(e) =>
                   setTributos((ts) =>
-                    ts.map((x, j) => (i === j ? { ...x, importe: numeroDe(e.target.value) } : x)),
+                    ts.map((x, j) =>
+                      i === j
+                        ? { ...x, importeTexto: e.target.value, importe: numeroDe(e.target.value) }
+                        : x,
+                    ),
                   )
                 }
                 inputMode="decimal"
@@ -718,7 +749,13 @@ function FormularioDeCompra({
         onClick={() =>
           setTributos((ts) => [
             ...ts,
-            { descripcion: CONCEPTOS_DE_TRIBUTO[0], base_imponible: 0, alicuota: null, importe: 0 },
+            {
+              descripcion: CONCEPTOS_DE_TRIBUTO[0],
+              base_imponible: 0,
+              alicuota: null,
+              importe: 0,
+              importeTexto: '',
+            },
           ])
         }
         className="mt-2 text-sm text-marca-700 hover:underline"

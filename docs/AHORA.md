@@ -1,5 +1,5 @@
 ---
-actualizado: 2026-12-04
+actualizado: 2026-12-05
 estado: en curso
 ---
 
@@ -11,6 +11,8 @@ estado: en curso
 ---
 
 ## Dónde está todo, hoy
+
+**Programada la 0.29.3, sin publicar (05/12): centavos en la factura de compra.** Lucas avisó que la chica que carga las facturas no podía poner el neto con centavos (ej. 312.238,22): el campo guardaba el número ya convertido y al escribir la coma (o el punto) se borraba en el acto. Pasaba igual con el IVA y el importe de las percepciones. Ahora cada campo guarda lo que se escribe y se lee con [`importeEscrito`](../app/src/lib/api/compras.ts) («312238,22», «312.238,22» o «312238.22»); el IVA sugerido se muestra con coma. Sin cambios en la base. Visto en la vista nueva con datos inventados [`/pruebas/vista/compras.html`](../app/pruebas/vista/compras.html): neto, IVA corregido y percepción con centavos, total exacto, 375 px sin desborde. 1132 pruebas. Revisores: no hizo falta (arreglo chico, fuera de las zonas delicadas).
 
 **Andando (04/12, sólo base, sin versión nueva): la ficha que creó la tienda toma el nombre del último pedido.** Lucas compró con su cuenta «Lucas Gross» y la factura B 0006-00056248 salió a nombre de «Administrador Gross»: el pedido busca al cliente por DNI y reusaba la ficha creada el 27/11 con el nombre viejo de la cuenta. Ahora el pedido le pone su nombre a la ficha sólo si la creó la tienda (sin código, no mayorista, nacida con un pedido WEB), trae el mismo mail que la ficha y nadie con usuario le corrigió el nombre a mano (auditoría); las del local, mayoristas o corregidas no se tocan. Descartado que la factura use el nombre de cada pedido (tocaba caja, ARCA y sincronización, y un cliente viejo que pone «juan» se facturaría así). Base: [`20261204190000`](../supabase/migrations/20261204190000_la_ficha_de_la_tienda_toma_el_nombre_del_pedido.sql) (en la base, versión 20261204192414), **aplicada el 04/12 con OK**, parcheada sobre el texto vivo como la del 03/12; después pasó [`la-ficha-de-la-tienda-toma-el-nombre.sql`](../supabase/pruebas/la-ficha-de-la-tienda-toma-el-nombre.sql) (7 casos, sin dejar datos). Revisores: seguridad pidió exigir el mail (quien sabe un DNI podía cambiar el nombre) y código, cubrir cada protección en la prueba; los dos aprobaron en la 2.ª. Riesgo que queda: quien sepa DNI **y** mail de otro; bajo si la tienda confirma el mail de la cuenta. La ficha de Lucas se corrige en su próxima compra con esa cuenta o a mano desde Clientes; la factura de hoy queda como está. Spec: [`2026-12-04 La ficha de la tienda toma el nombre del pedido`](specs/2026-12-04%20La%20ficha%20de%20la%20tienda%20toma%20el%20nombre%20del%20pedido.md).
 

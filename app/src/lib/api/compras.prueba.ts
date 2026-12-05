@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { costoConIva, ivaSugerido, numeroDeComprobante, totalDeLaCarga, variacionDeCosto } from '@/lib/api/compras'
+import {
+  costoConIva,
+  importeEscrito,
+  importeParaEscribir,
+  ivaSugerido,
+  numeroDeComprobante,
+  totalDeLaCarga,
+  variacionDeCosto,
+} from '@/lib/api/compras'
 
 /*
   Cargar una factura de compra.
@@ -23,6 +31,33 @@ describe('el número del comprobante', () => {
 
   it('completa con ceros los puntos de venta y números cortos', () => {
     expect(numeroDeComprobante(1, 7)).toBe('0001-00000007')
+  })
+})
+
+describe('un importe con centavos, como está en el papel', () => {
+  it('acepta la coma de los centavos', () => {
+    expect(importeEscrito('312238,22')).toBe(312238.22)
+  })
+
+  it('acepta los puntos de miles si hay coma', () => {
+    expect(importeEscrito('312.238,22')).toBe(312238.22)
+    expect(importeEscrito('1.312.238,2')).toBe(1312238.2)
+  })
+
+  it('acepta el punto del teclado numérico como centavos', () => {
+    expect(importeEscrito('312238.22')).toBe(312238.22)
+  })
+
+  it('no pierde nada mientras se está escribiendo', () => {
+    expect(importeEscrito('312238,')).toBe(312238)
+    expect(importeEscrito('312238.')).toBe(312238)
+    expect(importeEscrito('')).toBe(0)
+    expect(importeEscrito('abc')).toBe(0)
+  })
+
+  it('se vuelve a escribir con coma', () => {
+    expect(importeParaEscribir(65569.98)).toBe('65569,98')
+    expect(importeParaEscribir(0)).toBe('')
   })
 })
 
