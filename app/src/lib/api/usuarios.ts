@@ -87,6 +87,37 @@ export async function guardarUsuario(id: string | null, campos: Partial<UsuarioA
   return data.id
 }
 
+/*
+  A quién le llega un mail cuando entra un pedido de la tienda (09/12).
+  La dirección va aparte de la de la sesión: José vende con PIN y no
+  tiene correo para entrar.
+*/
+export async function listarAvisosPedidoWeb(): Promise<Map<string, string>> {
+  const { data, error } = await supabase.from('aviso_pedido_web').select('usuario_id, mail')
+  if (error) throw new Error(error.message)
+  return new Map((data ?? []).map((a) => [a.usuario_id as string, a.mail as string]))
+}
+
+/** Un mail con forma de mail; lo mismo que pide la base. */
+export function mailDeAvisoValido(mail: string): boolean {
+  const m = mail.trim()
+  return m.length <= 200 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)
+}
+
+/** Con mail, la persona recibe el aviso en esa dirección; con null, deja de recibirlo. */
+export async function guardarAvisoPedidoWeb(usuarioId: string, mail: string | null) {
+  if (mail === null) {
+    const { error } = await supabase.from('aviso_pedido_web').delete().eq('usuario_id', usuarioId)
+    if (error) throw new Error(error.message)
+    return
+  }
+  if (!mailDeAvisoValido(mail)) throw new Error('El mail para los avisos no es válido.')
+  const { error } = await supabase
+    .from('aviso_pedido_web')
+    .upsert({ usuario_id: usuarioId, mail: mail.trim(), actualizado_en: new Date().toISOString() })
+  if (error) throw new Error(error.message)
+}
+
 export async function definirPin(usuarioId: string, pin: string) {
   const { error } = await supabase.rpc('definir_pin_usuario', {
     p_usuario_id: usuarioId,

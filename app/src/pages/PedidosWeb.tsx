@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/auth/AuthProvider'
 import { useTerminal } from '@/lib/terminal'
@@ -79,7 +80,18 @@ export default function PedidosWeb() {
   const { tienePermiso } = useAuth()
   const qc = useQueryClient()
   const [vista, setVista] = useState<Vista>('por_preparar')
-  const [elegidoId, setElegidoId] = useState<string | null>(null)
+  // Desde la campanita o el cartel de pedido nuevo se llega con ?pedido=…: se abre ese.
+  const [parametros, setParametros] = useSearchParams()
+  const pedidoPedido = parametros.get('pedido')
+  const [elegidoId, setElegidoId] = useState<string | null>(pedidoPedido)
+  const [buscado, setBuscado] = useState<string | null>(pedidoPedido)
+  useEffect(() => {
+    if (!pedidoPedido) return
+    setVista('por_preparar')
+    setElegidoId(pedidoPedido)
+    setBuscado(pedidoPedido)
+    setParametros({}, { replace: true })
+  }, [pedidoPedido, setParametros])
   const [aviso, setAviso] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -92,6 +104,12 @@ export default function PedidosWeb() {
     // Los pedidos entran solos, sin que nadie toque nada acá.
     refetchInterval: 60_000,
   })
+  // El pedido que se pidió desde la campanita ya lo entregó o canceló otra persona: se dice.
+  useEffect(() => {
+    if (!buscado || !pedidos.data || vista !== 'por_preparar') return
+    if (!pedidos.data.some((p) => p.id === buscado)) setAviso('Ese pedido ya no está por preparar.')
+    setBuscado(null)
+  }, [buscado, pedidos.data, vista])
   const enPantalla = usePaginaEnPantalla(`pedidos-web-${vista}`, pedidos.data ?? [])
 
   if (!puedeVer) {

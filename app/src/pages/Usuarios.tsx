@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/auth/AuthProvider'
 import { confirmar, pedirTexto } from '@/components/Dialogo'
@@ -12,8 +12,11 @@ import {
   definirPin,
   desbloquearPines,
   editarRol,
+  guardarAvisoPedidoWeb,
   guardarUsuario,
+  listarAvisosPedidoWeb,
   listarUsuarios,
+  mailDeAvisoValido,
   quitarPin,
   terminalesBloqueadas,
   USUARIO_NUEVO,
@@ -100,8 +103,17 @@ function Personas() {
   const [clave, setClave] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // El mail cuando entra un pedido web: null, no le llega.
+  const [mailAviso, setMailAviso] = useState<string | null>(null)
 
   const usuarios = useQuery({ queryKey: ['usuarios'], queryFn: listarUsuarios })
+  const avisosPedidoWeb = useQuery({ queryKey: ['avisos-pedido-web'], queryFn: listarAvisosPedidoWeb })
+  // Si la ficha se abrió antes de que llegaran los avisos, se completa al llegar (mientras no se haya tocado la casilla).
+  const avisoTocado = useRef(false)
+  useEffect(() => {
+    if (!editando || creando || avisoTocado.current || !avisosPedidoWeb.data) return
+    setMailAviso(avisosPedidoWeb.data.get(editando) ?? null)
+  }, [avisosPedidoWeb.data, editando, creando])
   const refs = useQuery({ queryKey: ['roles-permisos'], queryFn: cargarRolesYPermisos })
   const bloqueadas = useQuery({
     queryKey: ['terminales-bloqueadas'],
@@ -126,6 +138,14 @@ function Personas() {
   const guardar = useMutation({
     mutationFn: async () => {
       const id = await guardarUsuario(creando ? null : editando, form)
+      const antes = (!creando && editando ? avisosPedidoWeb.data?.get(editando) : undefined) ?? null
+      if ((mailAviso?.trim() || null) !== antes) {
+        try {
+          await guardarAvisoPedidoWeb(id, mailAviso?.trim() || null)
+        } catch (e) {
+          throw new Error(`Se guardó la persona, pero no el aviso de pedidos web: ${e instanceof Error ? e.message : e}`)
+        }
+      }
       // Una persona nueva con contraseña ya puede entrar.
       if (creando && conCorreo && clave) {
         try {
@@ -150,10 +170,12 @@ function Personas() {
       setCreando(false)
       setClave('')
       qc.invalidateQueries({ queryKey: ['usuarios'] })
+      qc.invalidateQueries({ queryKey: ['avisos-pedido-web'] })
       avisar(texto)
     },
     onError: (e) => {
       qc.invalidateQueries({ queryKey: ['usuarios'] })
+      qc.invalidateQueries({ queryKey: ['avisos-pedido-web'] })
       setError(e instanceof Error ? e.message : 'No se pudo guardar.')
     },
   })
@@ -199,6 +221,8 @@ function Personas() {
     setCreando(false)
     setEditando(u.id)
     setForm(u)
+    avisoTocado.current = false
+    setMailAviso(avisosPedidoWeb.data?.get(u.id) ?? null)
     setError(null)
   }
 
@@ -206,6 +230,7 @@ function Personas() {
     setClave('')
     setCreando(true)
     setEditando(null)
+    setMailAviso(null)
     setForm({ ...USUARIO_NUEVO, rol_id: refs.data?.roles.find((r) => r.nombre === 'Vendedor')?.id })
     setError(null)
   }
@@ -353,6 +378,35 @@ function Personas() {
               />
               Activo
             </label>
+            <label className="col-span-4 flex items-center gap-2 text-sm text-tinta">
+              <input
+                type="checkbox"
+                checked={mailAviso !== null}
+                onChange={(e) => {
+                  avisoTocado.current = true
+                  setMailAviso(e.target.checked ? (form.email?.trim() || avisosPedidoWeb.data?.get(editando ?? '') || '') : null)
+                }}
+                className="size-4 rounded border-borde text-marca-700 focus:ring-marca-500"
+              />
+              Avisarle por mail los pedidos web
+            </label>
+            {mailAviso !== null && (
+              <label className="col-span-4 block sm:col-span-2">
+                <span className="mb-1 block text-xs font-medium text-piedra-600">Mail para los avisos</span>
+                <input
+                  type="email"
+                  value={mailAviso}
+                  onChange={(e) => {
+                    avisoTocado.current = true
+                    setMailAviso(e.target.value)
+                  }}
+                  className={claseInput}
+                />
+                {!mailDeAvisoValido(mailAviso) && (
+                  <span className="mt-1 block text-xs text-amber-700">Escribí un mail válido o desmarcá la casilla.</span>
+                )}
+              </label>
+            )}
           </div>
 
           {conAcceso && !conCorreo && (
@@ -368,7 +422,8 @@ function Personas() {
                 !form.rol_id ||
                 guardar.isPending ||
                 (creando && conCorreo && clave.length > 0 && clave.length < CLAVE_MINIMA) ||
-                (conAcceso && !conCorreo)
+                (conAcceso && !conCorreo) ||
+                (mailAviso !== null && !mailDeAvisoValido(mailAviso))
               }
               className="rounded-lg bg-marca-700 px-4 py-2 text-sm font-medium text-white hover:bg-marca-600 disabled:opacity-40"
             >

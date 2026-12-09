@@ -12,6 +12,7 @@ import { useAuth } from '@/auth/AuthProvider'
 import { pantallaInicial } from '@/lib/pantallaInicial'
 import { puestoGuardado } from '@/lib/terminal'
 import { IndicadorConexion } from '@/components/IndicadorConexion'
+import { AvisoPedidosWeb } from '@/components/AvisoPedidosWeb'
 import { TeclaAtajo, useAtajosGlobales } from '@/components/Atajos'
 import {
   SECCIONES,
@@ -402,7 +403,8 @@ export default function Layout() {
             <span className="truncate text-sm font-semibold text-tinta">Gross</span>
           </div>
           <Pestanas clase="hidden min-w-0 flex-wrap lg:flex" />
-          <div className="flex items-center lg:ml-auto">
+          <div className="flex items-center gap-1 lg:ml-auto">
+            <AvisoPedidosWeb />
             <IndicadorConexion />
           </div>
         </header>

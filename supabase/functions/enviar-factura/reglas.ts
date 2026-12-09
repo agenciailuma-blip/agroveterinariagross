@@ -284,6 +284,78 @@ ${cierre ? `<p style="margin:24px 0 0">${escapar(cierre)}</p>` : ""}`;
   return { asunto, html, texto };
 }
 
+export interface DatosDelPedidoNuevo {
+  numero: string;
+  cliente: string;
+  contacto: string;
+  entrega: "retira" | "envio";
+  destino: string;
+  pagado: boolean;
+  lineas: { nombre: string; cantidad: number; importe: number }[];
+  total: number;
+  comercio: string;
+  domicilio: string;
+  telefono: string;
+  logo: string;
+}
+
+/*
+  El aviso al local de que entró un pedido (pedido de Lucas, 09/12): para
+  quien atiende las ventas online. Lo que hace falta para ponerse a
+  prepararlo sin abrir el sistema: quién, qué, cómo se entrega y si ya
+  está pagado.
+*/
+export function armarMailPedidoNuevo(d: DatosDelPedidoNuevo): { asunto: string; html: string; texto: string } {
+  const n = d.numero.trim();
+  const asunto = `Pedido web nuevo ${n} · ${importe(d.total)}`;
+  const cliente = d.cliente.trim() || "Sin nombre";
+  const entrega = d.entrega === "envio"
+    ? `Con envío${d.destino.trim() ? ` a ${d.destino.trim()}` : ""}`
+    : "Retira en el local";
+  const pago = d.pagado ? "Ya está pagado." : d.entrega === "retira" ? "Lo paga al retirarlo." : "Todavía no está pagado.";
+  const cuerpo = `Entró el pedido ${n} en la tienda. Hay que prepararlo.`;
+  const datos: [string, string][] = ([
+    ["Cliente", cliente],
+    ["Contacto", d.contacto.trim()],
+    ["Entrega", entrega],
+  ] as [string, string][]).filter(([, v]) => v);
+
+  const texto = [
+    cuerpo, "",
+    ...datos.map(([k, v]) => `${k}: ${v}`), "",
+    ...d.lineas.map((l) => `${cantidad.format(l.cantidad)} × ${l.nombre}: ${importe(l.importe)}`),
+    "", `Total: ${importe(d.total)}`, pago,
+    "",
+  ].join("\n");
+
+  const renglonesDatos = datos.map(([k, v]) =>
+    `<tr><td style="${F};font-size:13px;color:#554f59;padding:4px 12px 4px 0;white-space:nowrap;vertical-align:top">${escapar(k)}</td>` +
+    `<td style="${F};font-size:14px;color:#1f2021;padding:4px 0;font-weight:bold">${escapar(v)}</td></tr>`
+  ).join("\n");
+  const renglones = d.lineas.map((l) =>
+    `<tr><td style="${F};font-size:14px;color:#1f2021;padding:8px 12px 8px 0;border-bottom:1px solid #d1e2e8">${escapar(l.nombre)}` +
+    `<div style="font-size:12px;color:#554f59">${escapar(`${cantidad.format(l.cantidad)} u.`)}</div></td>` +
+    `<td align="right" style="${F};font-size:14px;color:#1f2021;padding:8px 0;border-bottom:1px solid #d1e2e8;white-space:nowrap;vertical-align:top">${escapar(importe(l.importe))}</td></tr>`
+  ).join("\n");
+
+  const contenido = `<p style="margin:0 0 18px">${escapar(cuerpo)}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px">
+${renglonesDatos}
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f0f5f7;border:1px solid #d1e2e8;border-radius:10px">
+<tr><td style="padding:10px 18px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${renglones}
+<tr><td style="${F};font-size:13px;color:#554f59;padding-top:12px">Total</td>
+<td align="right" style="${F};font-size:26px;font-weight:bold;color:#8d0b7b;white-space:nowrap;padding-top:12px">${escapar(importe(d.total))}</td></tr>
+</table>
+</td></tr></table>
+<p style="margin:14px 0 0;font-size:14px;color:#554f59">${escapar(pago)}</p>`;
+
+  const html = marco(d, asunto, cuerpo, contenido, "");
+  return { asunto, html, texto };
+}
+
 function cajaDeTransferencia(renglones: [string, string][]): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 0;border:1px solid #d1e2e8;border-radius:10px">
 <tr><td style="padding:12px 18px">

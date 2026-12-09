@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { armarMailPedidoWeb, type AvisoDelPedidoWeb, correoValido, errorDelCorreo } from "../enviar-factura/reglas.ts";
+import { armarMailPedidoNuevo, armarMailPedidoWeb, type AvisoDelPedidoWeb, correoValido, errorDelCorreo } from "../enviar-factura/reglas.ts";
 
 // ═══════════════════════════════════════════════════════════════
 // Los avisos por mail de los pedidos de la tienda
@@ -18,6 +18,10 @@ import { armarMailPedidoWeb, type AvisoDelPedidoWeb, correoValido, errorDelCorre
 // El saludo va sin nombre: el cliente se reconoce por el documento, y
 // quien pone el documento de otro no tiene que enterarse de su nombre.
 //
+// El aviso «nuevo» no es para el comprador: es para quien atiende las
+// ventas online en el local (aviso_pedido_web, pedido de Lucas del 09/12).
+// Ese sí lleva el nombre del cliente y su contacto: va a gente del local.
+//
 // La clave de Resend está en los secretos del proyecto (RESEND_API_KEY).
 // ═══════════════════════════════════════════════════════════════
 
@@ -33,13 +37,13 @@ function responder(cuerpo: unknown, status = 200): Response {
 interface Aviso {
   id: string;
   pedido_id: string;
-  tipo: AvisoDelPedidoWeb;
+  tipo: AvisoDelPedidoWeb | "nuevo";
   destinatario: string;
   errores: number;
 }
 
 /* Un aviso reintentado puede haber quedado viejo: no se avisa «listo» de un pedido cancelado. */
-function sigueVigente(aviso: AvisoDelPedidoWeb, estado: string): boolean {
+function sigueVigente(aviso: AvisoDelPedidoWeb | "nuevo", estado: string): boolean {
   if (aviso === "cancelado") return estado === "cancelado";
   if (aviso === "salio" || aviso === "retirado") return estado === "entregado";
   if (aviso === "listo") return estado === "preparado";
@@ -101,8 +105,8 @@ Deno.serve(async (req: Request) => {
 
       const { data: p } = await servidor
         .from("pedido_tienda")
-        .select(`id, estado, numero_externo, entrega, pagado_en_la_web, medio_pago, domicilio, localidad,
-                 venta:venta_id(total, estado, lineas:venta_linea(orden, descripcion, cantidad, importe))`)
+        .select(`id, estado, numero_externo, entrega, pagado_en_la_web, medio_pago, domicilio, localidad, contacto,
+                 venta:venta_id(total, estado, cliente:cliente_id(nombre), lineas:venta_linea(orden, descripcion, cantidad, importe))`)
         .eq("id", a.pedido_id)
         .maybeSingle();
       if (!p) {
@@ -115,8 +119,17 @@ Deno.serve(async (req: Request) => {
       }
 
       const venta = uno(p.venta as never) as
-        | { total: number; estado: string; lineas: { orden: number; descripcion: string; cantidad: number; importe: number }[] }
+        | {
+          total: number;
+          estado: string;
+          cliente: { nombre: string } | { nombre: string }[] | null;
+          lineas: { orden: number; descripcion: string; cantidad: number; importe: number }[];
+        }
         | null;
+      const lineas = (venta?.lineas ?? [])
+        .sort((x, y) => x.orden - y.orden)
+        .map((l) => ({ nombre: String(l.descripcion ?? ""), cantidad: Number(l.cantidad), importe: Number(l.importe) }));
+      const destino = [p.domicilio, p.localidad].filter((x) => String(x ?? "").trim()).join(", ");
       let reintegro = 0;
       if (a.tipo === "cancelado" && p.pagado_en_la_web) {
         const { data: r } = await servidor
@@ -127,17 +140,28 @@ Deno.serve(async (req: Request) => {
         reintegro = ((r ?? []) as { importe: number }[]).reduce((t, x) => t + Number(x.importe), 0);
       }
 
-      const mail = armarMailPedidoWeb({
+      const mail = a.tipo === "nuevo" ? armarMailPedidoNuevo({
+        numero: String(p.numero_externo),
+        cliente: String(uno(venta?.cliente ?? null)?.nombre ?? ""),
+        contacto: String(p.contacto ?? ""),
+        entrega: p.entrega === "envio" ? "envio" : "retira",
+        destino,
+        pagado: !!p.pagado_en_la_web,
+        lineas,
+        total: Number(venta?.total ?? 0),
+        comercio,
+        domicilio,
+        telefono: valor("comercio.telefono"),
+        logo: valor("correo.logo") || "https://gross-sistema.pages.dev/marca/correo-isotipo-blanco.png",
+      }) : armarMailPedidoWeb({
         aviso: a.tipo,
         numero: String(p.numero_externo),
         receptor: "",
         entrega: p.entrega === "envio" ? "envio" : "retira",
         // Al retirarlo, la constancia de pago vale también si se cobró en el local.
         pagado: !!p.pagado_en_la_web || (a.tipo === "retirado" && venta?.estado === "cobrada"),
-        destino: [p.domicilio, p.localidad].filter((x) => String(x ?? "").trim()).join(", "),
-        lineas: (venta?.lineas ?? [])
-          .sort((x, y) => x.orden - y.orden)
-          .map((l) => ({ nombre: String(l.descripcion ?? ""), cantidad: Number(l.cantidad), importe: Number(l.importe) })),
+        destino,
+        lineas,
         total: Number(venta?.total ?? 0),
         reintegro,
         // Con transferencia, el mail de «recibido» dice a dónde: lo mismo que la tienda leyó de GET /transferencia.
