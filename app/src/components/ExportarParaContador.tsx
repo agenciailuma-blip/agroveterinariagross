@@ -11,7 +11,8 @@ import {
   ventasAListado,
   ventasParaElContador,
 } from '@/lib/api/libroIva'
-import { bajarListado } from '@/lib/importacion/exportar'
+import { aWindows1252, comprasParaTxt, ventasParaTxt, type ArchivosTxt } from '@/lib/api/libroIvaTxt'
+import { bajarListado, descargar } from '@/lib/importacion/exportar'
 import { obtenerTextos } from '@/lib/api/configuracion'
 import { moneda, numero } from '@/lib/tipos'
 import { boton, campo, tarjeta } from '@/estilos'
@@ -118,6 +119,46 @@ export default function ExportarParaContador() {
     )
   }
 
+  /*
+    El TXT para el sistema del contador. Son dos archivos y cada uno
+    tiene su botón: bajar dos de un solo toque lo frena el navegador.
+  */
+  // El aviso queda atado al mes y a la sección donde pasó.
+  const [avisoTxt, setAvisoTxt] = useState<{ de: string; que: string; error?: boolean } | null>(null)
+  const [armando, setArmando] = useState<string | null>(null)
+  const claveDe = (que: 'ventas' | 'compras') => `${que}-${desde}`
+  const avisoDe = (que: 'ventas' | 'compras') => (avisoTxt?.de === claveDe(que) ? avisoTxt : null)
+
+  async function bajarTxt(que: 'ventas' | 'compras', parte: keyof ArchivosTxt) {
+    const avisar = (mensaje: string, error = false) => setAvisoTxt({ de: claveDe(que), que: mensaje, error })
+    setAvisoTxt(null)
+    setArmando(claveDe(que))
+    try {
+      const archivos = await (que === 'ventas' ? ventasParaTxt : comprasParaTxt)(desde, hasta)
+      // Con puras facturas B o C no hay alícuotas: un archivo vacío confunde.
+      if (!archivos[parte].length) {
+        avisar('Este mes no hay alícuotas para informar: alcanza con el de comprobantes.')
+        return
+      }
+      descargar(
+        `${que}-${anio}-${String(mes).padStart(2, '0')}-${parte}.txt`,
+        new Blob([aWindows1252(archivos[parte])], { type: 'text/plain' }),
+      )
+    } catch {
+      avisar('No se pudo armar el TXT. Probá de nuevo.', true)
+    } finally {
+      setArmando(null)
+    }
+  }
+
+  const botonesTxt = (que: 'ventas' | 'compras') => [
+    { texto: 'TXT comprobantes', alTocar: () => void bajarTxt(que, 'comprobantes') },
+    { texto: 'TXT alícuotas', alTocar: () => void bajarTxt(que, 'alicuotas') },
+  ]
+
+  // Quiénes son, para ir derecho a su ficha.
+  const sinCuit = [...new Set(compras.data?.filter((f) => !f.cuit).map((f) => f.proveedor))]
+
   // Desde 2026, que es cuando arranca el sistema. Ofrecer 1990 sería
   // ofrecer meses que no pueden tener nada.
   const anios = Array.from({ length: hoy.getFullYear() - 2025 }, (_, i) => 2026 + i)
@@ -172,8 +213,11 @@ export default function ExportarParaContador() {
         cargando={filas.isPending}
         vacio={`No hay comprobantes autorizados en ${periodo}.`}
         hayDatos={!!filas.data?.length}
-        boton="Bajar las ventas"
-        onBajar={bajar}
+        botones={[{ texto: 'Excel', alTocar: bajar }]}
+        txt={botonesTxt('ventas')}
+        ocupado={armando !== null}
+        armando={armando === claveDe('ventas')}
+        aviso={avisoDe('ventas')}
       >
         {t && (
           <>
@@ -202,8 +246,11 @@ export default function ExportarParaContador() {
         cargando={compras.isPending}
         vacio={`No hay facturas de compra cargadas en ${periodo}.`}
         hayDatos={!!compras.data?.length}
-        boton="Bajar las compras"
-        onBajar={bajarCompras}
+        botones={[{ texto: 'Excel', alTocar: bajarCompras }]}
+        txt={botonesTxt('compras')}
+        ocupado={armando !== null}
+        armando={armando === claveDe('compras')}
+        aviso={avisoDe('compras')}
       >
         {k && (
           <>
@@ -213,6 +260,11 @@ export default function ExportarParaContador() {
               <Dato k="IVA crédito fiscal" v={moneda.format(k.iva)} />
               <Dato k="Total" v={moneda.format(k.total)} />
             </dl>
+            {sinCuit.length > 0 && (
+              <p className="mt-2 text-xs text-red-700">
+                Falta el CUIT de {sinCuit.join(', ')}: cargalo en su ficha antes de bajar el TXT.
+              </p>
+            )}
             {k.percepciones !== 0 && (
               <p className="mt-2 text-xs text-piedra-500">
                 Incluye {moneda.format(k.percepciones)} de percepciones que le cobraron a Gross,
@@ -229,8 +281,7 @@ export default function ExportarParaContador() {
         cargando={percepciones.isPending}
         vacio={`No se percibió nada en ${periodo}.`}
         hayDatos={!!percepciones.data?.length}
-        boton="Bajar las percepciones"
-        onBajar={bajarPercepciones}
+        botones={[{ texto: 'Excel', alTocar: bajarPercepciones }]}
       >
         {p && (
           <>
@@ -258,8 +309,11 @@ function Seccion({
   cargando,
   vacio,
   hayDatos,
-  boton: textoBoton,
-  onBajar,
+  botones,
+  txt,
+  ocupado,
+  armando,
+  aviso,
   children,
 }: {
   titulo: string
@@ -267,8 +321,13 @@ function Seccion({
   cargando: boolean
   vacio: string
   hayDatos: boolean
-  boton: string
-  onBajar: () => void
+  botones: { texto: string; alTocar: () => void }[]
+  /** Los dos archivos de texto; van juntos porque se mandan juntos. */
+  txt?: { texto: string; alTocar: () => void }[]
+  /** Se está armando un TXT, de cualquiera de las dos secciones. */
+  ocupado?: boolean
+  armando?: boolean
+  aviso?: { que: string; error?: boolean } | null
   children: ReactNode
 }) {
   return (
@@ -279,11 +338,41 @@ function Seccion({
           <p className="mt-1 text-sm text-piedra-500">{bajada}</p>
         </div>
         {hayDatos && (
-          <button onClick={onBajar} className={boton.principal}>
-            {textoBoton}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {botones.map((b) => (
+              <button
+                key={b.texto}
+                onClick={b.alTocar}
+                className={boton.principal}
+                aria-label={`Bajar ${titulo.toLowerCase()} en ${b.texto}`}
+              >
+                {b.texto}
+              </button>
+            ))}
+            {txt && (
+              <div className="flex flex-wrap gap-2">
+                {txt.map((b) => (
+                  <button
+                    key={b.texto}
+                    onClick={b.alTocar}
+                    disabled={ocupado}
+                    className={boton.secundario}
+                    aria-label={`Bajar ${titulo.toLowerCase()} en ${b.texto}`}
+                  >
+                    {b.texto}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
+
+      {hayDatos && txt && (
+        <p role="status" className={`mt-2 text-xs ${!armando && aviso?.error ? 'text-red-700' : 'text-piedra-500'}`}>
+          {armando ? 'Armando el archivo…' : (aviso?.que ?? 'Para el sistema del contador van los dos TXT.')}
+        </p>
+      )}
 
       {cargando ? (
         <p className="mt-3 text-sm text-piedra-500">Buscando…</p>
