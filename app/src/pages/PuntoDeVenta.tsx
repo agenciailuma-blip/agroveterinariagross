@@ -1228,7 +1228,7 @@ export default function PuntoDeVenta() {
                   tabIndex={-1}
                   data-marcado={i === flechasProductos.marcado}
                   className={`flex w-full items-center justify-between gap-4 border-b border-piedra-100 px-4 py-2.5 text-left last:border-0 ${
-                    i === flechasProductos.marcado ? 'bg-marca-50' : ''
+                    i === flechasProductos.marcado ? 'fila-marcada' : ''
                   }`}
                 >
                   <div className="min-w-0">
@@ -1433,7 +1433,7 @@ export default function PuntoDeVenta() {
                     tabIndex={-1}
                     data-marcado={i === flechasClientes.marcado}
                     className={`block w-full rounded px-2 py-1.5 text-left text-sm ${
-                      i === flechasClientes.marcado ? 'bg-marca-50' : ''
+                      i === flechasClientes.marcado ? 'fila-marcada' : ''
                     }`}
                   >
                     <span className="font-medium text-tinta">{c.nombre}</span>

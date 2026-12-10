@@ -165,7 +165,7 @@ export default function NuevoRemito({
                           onMouseMove={() => flechasVenta.setMarcado(i)}
                           data-marcado={i === flechasVenta.marcado}
                           className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${
-                            i === flechasVenta.marcado ? 'bg-marca-50' : 'hover:bg-piedra-50'
+                            i === flechasVenta.marcado ? 'fila-marcada' : 'hover:bg-piedra-50'
                           }`}
                         >
                           <span className="font-medium tabular-nums text-tinta">{v.codigo}</span>
@@ -415,7 +415,7 @@ function DeCero({
                     onMouseMove={() => flechasCliente.setMarcado(i)}
                     data-marcado={i === flechasCliente.marcado}
                     className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${
-                      i === flechasCliente.marcado ? 'bg-marca-50' : 'hover:bg-piedra-50'
+                      i === flechasCliente.marcado ? 'fila-marcada' : 'hover:bg-piedra-50'
                     }`}
                   >
                     <span className="min-w-0 flex-1 truncate font-medium text-tinta">
@@ -471,7 +471,7 @@ function DeCero({
                   onMouseMove={() => flechasProducto.setMarcado(i)}
                   data-marcado={i === flechasProducto.marcado}
                   className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${
-                    i === flechasProducto.marcado ? 'bg-marca-50' : 'hover:bg-piedra-50'
+                    i === flechasProducto.marcado ? 'fila-marcada' : 'hover:bg-piedra-50'
                   }`}
                 >
                   <span className="min-w-0 flex-1 truncate text-tinta">{p.nombre_interno}</span>

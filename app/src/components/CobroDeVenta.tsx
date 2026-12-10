@@ -1901,7 +1901,7 @@ function BuscadorParaAgregar({
                 tabIndex={-1}
                 data-marcado={i === flechas.marcado}
                 className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${
-                  i === flechas.marcado ? 'bg-marca-50' : ''
+                  i === flechas.marcado ? 'fila-marcada' : ''
                 }`}
               >
                 <span className="min-w-0 flex-1 truncate text-tinta">{p.nombre_interno}</span>

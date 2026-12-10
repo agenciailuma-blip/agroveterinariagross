@@ -178,3 +178,13 @@ body {
 input[type='search']::-webkit-search-cancel-button {
   @apply cursor-pointer;
 }
+
+/*
+  La fila marcada con las flechas en los buscadores (mostrador, caja,
+  remitos…). Los vendedores pidieron que se vea a simple vista: fondo más
+  fuerte y una barra a la izquierda, que se nota aun en monitores lavados.
+*/
+.fila-marcada {
+  background-color: var(--color-marca-200);
+  box-shadow: inset 5px 0 0 var(--color-marca-700);
+}

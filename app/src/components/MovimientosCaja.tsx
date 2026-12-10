@@ -437,7 +437,7 @@ function ElegirProveedor({ onElegir }: { onElegir: (p: { id: string; nombre: str
                 data-marcado={i === marcado}
                 onClick={() => onElegir({ id: p.id, nombre: p.nombre })}
                 className={`block w-full px-3 py-1.5 text-left text-sm [overflow-wrap:anywhere] ${
-                  i === marcado ? 'bg-marca-50' : 'hover:bg-piedra-50'
+                  i === marcado ? 'fila-marcada' : 'hover:bg-piedra-50'
                 }`}
               >
                 {p.nombre}

@@ -494,7 +494,7 @@ function ArmarPedido({
                     onClick={() => setClienteId(c.id)}
                     onMouseMove={() => flechasCliente.setMarcado(i)}
                     data-marcado={i === flechasCliente.marcado}
-                    className={'flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2.5 text-left ' + (i === flechasCliente.marcado ? 'bg-marca-50' : 'hover:bg-marca-50/40')}
+                    className={'flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2.5 text-left ' + (i === flechasCliente.marcado ? 'fila-marcada' : 'hover:bg-marca-50/40')}
                   >
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-tinta">{c.nombre}</span>
@@ -561,7 +561,7 @@ function ArmarPedido({
                     onClick={() => setLineas((l) => agregarLinea(l, p, 1))}
                     onMouseMove={() => flechas.setMarcado(i)}
                     data-marcado={i === flechas.marcado}
-                    className={'flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left ' + (i === flechas.marcado ? 'bg-marca-50' : 'hover:bg-marca-50/40')}
+                    className={'flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left ' + (i === flechas.marcado ? 'fila-marcada' : 'hover:bg-marca-50/40')}
                   >
                     <span className="min-w-0">
                       <span className="block text-sm text-tinta">{p.nombre}</span>

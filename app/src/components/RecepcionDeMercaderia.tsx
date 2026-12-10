@@ -478,7 +478,7 @@ function Buscador({
               onMouseMove={() => flechas.setMarcado(i)}
               data-marcado={i === flechas.marcado}
               className={`flex w-full items-center justify-between gap-3 border-b border-piedra-50 px-3 py-2 text-left text-sm last:border-0 ${
-                i === flechas.marcado ? 'bg-marca-50' : 'hover:bg-marca-50'
+                i === flechas.marcado ? 'fila-marcada' : 'hover:bg-marca-50'
               }`}
             >
               <span className="text-tinta">{p.nombre_interno}</span>

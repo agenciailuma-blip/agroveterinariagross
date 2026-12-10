@@ -655,7 +655,7 @@ function Editor({
                   onMouseMove={() => flechas.setMarcado(i)}
                   data-marcado={i === flechas.marcado}
                   className={`block w-full border-b border-piedra-100 px-3 py-2 text-left last:border-0 ${
-                    i === flechas.marcado ? 'bg-marca-50' : 'hover:bg-marca-50'
+                    i === flechas.marcado ? 'fila-marcada' : 'hover:bg-marca-50'
                   }`}
                 >
                   <span className="block truncate text-sm text-tinta">{p.nombre_interno}</span>
@@ -771,7 +771,7 @@ function Editor({
                       onMouseMove={() => flechasCliente.setMarcado(i)}
                       data-marcado={i === flechasCliente.marcado}
                       className={`block w-full border-b border-piedra-100 px-3 py-2 text-left last:border-0 ${
-                        i === flechasCliente.marcado ? 'bg-marca-50' : 'hover:bg-marca-50'
+                        i === flechasCliente.marcado ? 'fila-marcada' : 'hover:bg-marca-50'
                       }`}
                     >
                       <span className="block truncate text-sm text-tinta">{c.nombre}</span>
