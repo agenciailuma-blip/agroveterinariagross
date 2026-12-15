@@ -1,6 +1,6 @@
 ---
 actualizado: 2026-12-15
-estado: programado (0.33.0); falta aplicar la migración y publicar
+estado: programado (0.33.0); migración aplicada, falta publicar
 tamaño: grande
 ---
 
