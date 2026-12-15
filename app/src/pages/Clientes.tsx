@@ -329,7 +329,7 @@ export default function Clientes() {
                         {c.cuenta_corriente && (
                           <span
                             className={`text-sm font-medium tabular-nums ${
-                              c.saldo > 0 ? 'text-tinta' : 'text-piedra-400'
+                              c.saldo > 0 ? 'text-tinta' : c.saldo < 0 ? 'text-verde-700' : 'text-piedra-400'
                             }`}
                           >
                             {moneda.format(c.saldo)}

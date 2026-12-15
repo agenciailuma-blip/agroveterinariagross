@@ -151,7 +151,9 @@ export default function CuentaCorriente({
           >
             {moneda.format(saldo)}
           </p>
-          <p className="text-xs text-piedra-400">{saldo > 0 ? 'nos debe' : 'sin deuda'}</p>
+          <p className="text-xs text-piedra-400">
+            {saldo > 0 ? 'nos debe' : saldo < 0 ? 'a favor del cliente' : 'sin deuda'}
+          </p>
         </div>
         <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-borde">
           <p className="text-xs font-medium text-piedra-500">Límite</p>
@@ -203,7 +205,11 @@ export default function CuentaCorriente({
         </div>
       )}
 
-      {puedeCobrar && saldo > 0 && (
+      {/*
+        Va también sin deuda: hay clientes que pagan de más o adelantan, y
+        la cuenta queda en negativo, a su favor.
+      */}
+      {puedeCobrar && (
         <button
           onClick={() => setCobrando(true)}
           className="rounded-lg bg-verde-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-verde-500"

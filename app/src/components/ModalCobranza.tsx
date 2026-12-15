@@ -35,7 +35,10 @@ export default function ModalCobranza({
 }) {
   // Uno por cobranza: si se corta la conexión y se aprieta de nuevo, es el mismo recibo.
   const [reciboId] = useState(() => crypto.randomUUID())
-  const [importe, setImporte] = useState(String(inicial?.importe ?? Math.max(saldo, 0)))
+  // Sin deuda arranca vacío: el importe lo pone quien cobra (un pago adelantado, por ejemplo).
+  const [importe, setImporte] = useState(
+    inicial ? String(inicial.importe) : saldo > 0 ? String(saldo) : '',
+  )
   const [medioPagoId, setMedioPagoId] = useState<string>('')
   const [concepto, setConcepto] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -72,7 +75,7 @@ export default function ModalCobranza({
     const m = medios.find((x) => x.id === id)
     // El primer cheque arranca con lo que debe, igual que el importe.
     if (m?.tipo === 'cheque' && cheques.length === 0) {
-      setCheques([{ datos: chequeVacio(cliente.nombre), importe: importe || String(saldo) }])
+      setCheques([{ datos: chequeVacio(cliente.nombre), importe: importe || (saldo > 0 ? String(saldo) : '') }])
     }
   }
 
@@ -106,7 +109,12 @@ export default function ModalCobranza({
           {inicial ? `Aceptar la orden de recibo ${inicial.ordenNumero}` : 'Cobranza'}
         </h2>
         <p className="mt-0.5 text-sm text-piedra-500">
-          {cliente.nombre} · debe {moneda.format(saldo)}
+          {cliente.nombre} ·{' '}
+          {saldo > 0
+            ? `debe ${moneda.format(saldo)}`
+            : saldo < 0
+              ? `tiene ${moneda.format(-saldo)} a favor`
+              : 'sin deuda'}
         </p>
         {inicial?.detalle && (
           <p className="mt-2 rounded-lg bg-piedra-50 px-3 py-2 text-sm whitespace-pre-wrap break-words text-piedra-700 ring-1 ring-borde">
@@ -135,7 +143,9 @@ export default function ModalCobranza({
               {restante > 0
                 ? `Queda debiendo ${moneda.format(restante)}`
                 : restante < 0
-                  ? `Paga de más ${moneda.format(-restante)} — le queda a favor`
+                  ? saldo > 0
+                    ? `Paga de más ${moneda.format(-restante)} — le queda a favor`
+                    : `Le queda a favor ${moneda.format(-restante)}`
                   : 'Cancela la cuenta'}
             </span>
           )}
