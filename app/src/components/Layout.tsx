@@ -13,6 +13,7 @@ import { pantallaInicial } from '@/lib/pantallaInicial'
 import { puestoGuardado } from '@/lib/terminal'
 import { IndicadorConexion } from '@/components/IndicadorConexion'
 import { AvisoPedidosWeb } from '@/components/AvisoPedidosWeb'
+import { ErrorDePantalla } from '@/components/ErrorDePantalla'
 import { TeclaAtajo, useAtajosGlobales } from '@/components/Atajos'
 import {
   SECCIONES,
@@ -417,7 +418,10 @@ export default function Layout() {
         <main className="relative flex-1 overflow-auto p-4 md:p-6">
           {/* En Comprobantes, un número busca en todas las pestañas (integralidad, 8). */}
           {seccionDe(pathname)?.seccion.id === 'comprobantes' && <BuscarPapel />}
-          <Outlet />
+          {/* Si la pantalla se rompe, el cartel queda acá y el menú sigue andando. Cambiar de pantalla lo saca. */}
+          <ErrorDePantalla reiniciarCon={pathname}>
+            <Outlet />
+          </ErrorDePantalla>
         </main>
       </div>
       {atajos.ayuda}

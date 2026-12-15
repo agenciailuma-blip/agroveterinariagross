@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { CLAVE_COBRANDO, CLAVE_VENTA_EN_CURSO } from '@/components/ErrorDePantalla'
 import { esPrecioAConvenir } from '@/lib/api/remitoInterno'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -55,7 +56,8 @@ import { useAtajo, useBotonConAtajo } from '@/lib/atajos'
 import { TeclaAtajo } from '@/components/Atajos'
 import { primeroElCodigoExacto, useEscribirEnElBuscador, useListaConFlechas } from '@/lib/buscador'
 
-const BORRADOR = 'gross.venta-en-curso'
+// Las claves viven con el cartel de error, que las borra con «Empezar de cero».
+const BORRADOR = CLAVE_VENTA_EN_CURSO
 
 /* El botón grande es lo que se hace siempre con ese cliente; el otro queda a mano. */
 const PRINCIPAL =
@@ -64,7 +66,7 @@ const SECUNDARIO =
   'rounded-xl border border-borde px-4 py-2.5 text-sm font-medium text-tinta hover:bg-piedra-50 disabled:opacity-40'
 
 /** El cobro en el puesto que está en curso, recordado por si se cierra el programa. */
-const COBRANDO = 'gross.mostrador.cobrando'
+const COBRANDO = CLAVE_COBRANDO
 interface Cobrando {
   ventaId: string | null
   codigo: string
@@ -91,7 +93,9 @@ export default function PuntoDeVenta() {
   */
   const [cobrando, setCobrandoEstado] = useState<Cobrando | null>(() => {
     try {
-      return JSON.parse(localStorage.getItem(COBRANDO) ?? 'null') as Cobrando | null
+      // Algo guardado con otra forma rompía la pantalla al dibujarla (Mostrador 1, 15/12): se descarta.
+      const c = JSON.parse(localStorage.getItem(COBRANDO) ?? 'null') as Cobrando | null
+      return c && typeof c === 'object' && typeof c.codigo === 'string' && c.operador ? c : null
     } catch {
       return null
     }
@@ -117,7 +121,8 @@ export default function PuntoDeVenta() {
 
   const [lineas, setLineas] = useState<LineaVenta[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(BORRADOR) ?? '[]') as LineaVenta[]
+      const l = JSON.parse(localStorage.getItem(BORRADOR) ?? '[]') as LineaVenta[]
+      return Array.isArray(l) ? l.filter((x) => x && typeof x === 'object' && typeof x.id === 'string') : []
     } catch {
       return []
     }
