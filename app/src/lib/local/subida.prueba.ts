@@ -111,9 +111,9 @@ describe('lo que llega repetido a una venta ya cobrada', () => {
     expect(await db.outbox.count()).toBe(0)
   })
 
-  it('si la venta no está cobrada, el rechazo queda a la vista', async () => {
-    servidor.rechaza = { aplicar_lista_a_venta: 'La venta esta anulada y ya no admite cambios de precio.' }
-    servidor.tiene = { 'venta:v-1': { estado: 'anulada' } }
+  it('si la venta no está cobrada ni anulada, el rechazo queda a la vista', async () => {
+    servidor.rechaza = { aplicar_lista_a_venta: 'La lista de precios no existe.' }
+    servidor.tiene = { 'venta:v-1': { estado: 'en_caja' } }
     await encolar('v-1', [lista('lp-1')])
 
     const r = await subirPendientes()
@@ -122,7 +122,7 @@ describe('lo que llega repetido a una venta ya cobrada', () => {
     // Lo que va a la bitácora del servidor con el «parcial».
     expect(r).toMatchObject({
       fallidas: 1,
-      trabada: 'aplicar_lista_a_venta: La venta esta anulada y ya no admite cambios de precio.',
+      trabada: 'aplicar_lista_a_venta: La lista de precios no existe.',
     })
   })
 
@@ -141,6 +141,69 @@ describe('lo que llega repetido a una venta ya cobrada', () => {
     servidor.rechaza = { editar_venta_en_caja: CERRADA }
     servidor.tiene = cobrada
     await encolar('v-1', [correccion])
+
+    await subirPendientes()
+
+    expect(await db.outbox.count()).toBe(1)
+  })
+})
+
+const ANULADA = 'La venta esta anulada y ya no admite cambios de precio.'
+const anulada = { 'venta:v-1': { estado: 'anulada' } }
+
+describe('lo que queda en la cola de una venta anulada (Caja 2, 11/12)', () => {
+  it('la lista de precios sale de la cola en vez de trabarla', async () => {
+    servidor.rechaza = { aplicar_lista_a_venta: ANULADA }
+    servidor.tiene = anulada
+    await encolar('v-1', [lista('lp-1')])
+
+    const r = await subirPendientes()
+
+    expect(await db.outbox.count()).toBe(0)
+    expect(r).toMatchObject({ fallidas: 0 })
+  })
+
+  it('los renglones también salen', async () => {
+    servidor.rechaza = { venta_linea: 'La venta esta anulada.', aplicar_lista_a_venta: ANULADA }
+    servidor.tiene = anulada
+    await encolar('v-1', [
+      { tipo: 'insert', tabla: 'venta_linea', datos: { id: 'l-1', venta_id: 'v-1' }, descripcion: 'renglón' },
+      lista('lp-1'),
+    ])
+
+    await subirPendientes()
+
+    expect(await db.outbox.count()).toBe(0)
+  })
+
+  it('un cobro de una venta anulada queda a la vista', async () => {
+    servidor.rechaza = { aplicar_lista_a_venta: ANULADA, venta_pago: 'La venta esta anulada.' }
+    servidor.tiene = anulada
+    await encolar('v-1', [lista('lp-1')])
+    await cobro('v-1')
+
+    const r = await subirPendientes()
+
+    // Se suelta la lista; el pago no, porque ahí hay plata.
+    expect((await db.outbox.toArray()).map((o) => o.tabla).sort()).toEqual(['cobrar_venta', 'venta_pago'])
+    expect(r).toMatchObject({ fallidas: 1 })
+  })
+
+  it('una corrección de una venta anulada queda a la vista', async () => {
+    servidor.rechaza = { editar_venta_en_caja: 'La venta esta anulada.' }
+    servidor.tiene = { ...anulada, 'venta_pago:v-1-pago': { id: 'v-1-pago' } }
+    await encolar('v-1', [correccion])
+    await cobro('v-1')
+
+    await subirPendientes()
+
+    expect(await db.outbox.where('estado').equals('error').count()).toBe(1)
+  })
+
+  it('sin respuesta del servidor no se suelta nada', async () => {
+    servidor.rechaza = { aplicar_lista_a_venta: ANULADA }
+    servidor.tiene = {}
+    await encolar('v-1', [lista('lp-1')])
 
     await subirPendientes()
 

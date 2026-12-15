@@ -771,6 +771,13 @@ async function enviarOperacion(op: OperacionPendiente, detras: OperacionPendient
   · Un pago se suelta sólo si ese mismo ya está. Es lo que delata que a
     la venta la cobraron dos veces: ahí sigue el aviso.
 
+  Lo mismo con una venta ANULADA (15/12): sus renglones y su lista de
+  precios ya no pueden cambiar nada, porque la venta no se va a cobrar.
+  Caja 2 reintentó cada minuto, durante cuatro días, la lista de una
+  venta que se anuló un minuto después de crearla. Una corrección o un
+  pago de una anulada no se sueltan: ahí hay algo que alguien tiene que
+  mirar.
+
   Sin respuesta del servidor no se da nada por llegado.
 */
 async function yaHabiaLlegado(
@@ -796,7 +803,8 @@ async function yaHabiaLlegado(
     .select('estado')
     .eq('id', String(esRenglon ? datos.venta_id : datos.p_venta_id))
     .maybeSingle()
-  return data?.estado === 'cobrada'
+  if (data?.estado === 'cobrada') return true
+  return data?.estado === 'anulada' && (esRenglon || esLista)
 }
 
 /*
