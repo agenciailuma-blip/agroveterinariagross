@@ -326,6 +326,15 @@ async function bajarCatalogosFiscales() {
   return total
 }
 
+/*
+  Las categorías bajan también con su madre (`padre_id`), para que sin
+  conexión una subcategoría use el aviso de stock de su madre, como en
+  el servidor. Las que se bajaron antes del 15/12 no lo traen: la
+  versión 7 de la bajada las vuelve a pedir enteras, una sola vez.
+*/
+const columnasDeReferencia = (tipo: string) =>
+  tipo === 'categoria' ? 'id, nombre, padre_id, actualizado_en, eliminado_en' : 'id, nombre, actualizado_en, eliminado_en'
+
 async function bajarReferencias(tipos: string[]) {
   let total = 0
   for (const tipo of tipos) {
@@ -334,22 +343,22 @@ async function bajarReferencias(tipos: string[]) {
     const despuesDe = async (cursor: string) => {
       const { data, error } = await supabase
         .from(tipo)
-        .select('id, nombre, actualizado_en, eliminado_en')
+        .select(columnasDeReferencia(tipo))
         .gt('actualizado_en', cursor)
         .order('actualizado_en')
         .limit(LOTE)
       if (error) throw new Error(`${tipo}: ${error.message}`)
-      return (data ?? []) as Fila[]
+      return (data ?? []) as unknown as Fila[]
     }
     const enElInstante = async (fecha: string, desdeFila: number) => {
       const { data, error } = await supabase
         .from(tipo)
-        .select('id, nombre, actualizado_en, eliminado_en')
+        .select(columnasDeReferencia(tipo))
         .eq('actualizado_en', fecha)
         .order('id')
         .range(desdeFila, desdeFila + LOTE - 1)
       if (error) throw new Error(`${tipo}: ${error.message}`)
-      return (data ?? []) as Fila[]
+      return (data ?? []) as unknown as Fila[]
     }
     const guardar = async (filas: Fila[]) => {
       await db.referencia.bulkPut(filas.map((f) => ({ ...f, tipo })) as never)
@@ -502,12 +511,14 @@ async function bajarColaCaja() {
       productos pasan a vender por kilo o por litro. Las dos cosas las
       tiene que saber el mostrador sin internet.
 */
-const VERSION_BAJADA = 6
+const VERSION_BAJADA = 7
 const TABLAS_DE_LA_VERSION_2 = ['cliente']
 const TABLAS_DE_LA_VERSION_3 = ['producto', 'umbral']
 const TABLAS_DE_LA_VERSION_4 = [...MAESTROS.map((m) => m.tabla), ...REFERENCIAS.map((r) => `referencia:${r}`)]
 const TABLAS_DE_LA_VERSION_5 = ['saldo_cuenta_corriente']
 const TABLAS_DE_LA_VERSION_6 = ['producto']
+// 15/12: las categorías traen su madre (subcategorías).
+const TABLAS_DE_LA_VERSION_7 = ['referencia:categoria']
 
 async function rebajarLoQueCambio() {
   const marca = await db.cursor.get('version_bajada')
@@ -522,6 +533,7 @@ async function rebajarLoQueCambio() {
   if (guardada < 4) await db.cursor.bulkDelete(TABLAS_DE_LA_VERSION_4)
   if (guardada < 5) await db.cursor.bulkDelete(TABLAS_DE_LA_VERSION_5)
   if (guardada < 6) await db.cursor.bulkDelete(TABLAS_DE_LA_VERSION_6)
+  if (guardada < 7) await db.cursor.bulkDelete(TABLAS_DE_LA_VERSION_7)
 
   await db.cursor.put({
     tabla: 'version_bajada',

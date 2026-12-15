@@ -13,9 +13,14 @@ interface PropsBase {
   onCreada: (nueva: Referencia) => void
 }
 
+const sinMarcas = (t: string) =>
+  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+const mismoNombre = (a: string, b: string) => sinMarcas(a) === sinMarcas(b)
+
 function useAlta({ tabla, onCreada }: Pick<PropsBase, 'tabla' | 'onCreada'>) {
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
+  const [madre, setMadre] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -25,10 +30,11 @@ function useAlta({ tabla, onCreada }: Pick<PropsBase, 'tabla' | 'onCreada'>) {
     setGuardando(true)
     setError(null)
     try {
-      const nueva = await crearReferencia(tabla, texto)
+      const nueva = await crearReferencia(tabla, texto, madre || null)
       onCreada(nueva)
       alCrear(nueva)
       setTexto('')
+      setMadre('')
       setAbierto(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo crear.')
@@ -43,7 +49,7 @@ function useAlta({ tabla, onCreada }: Pick<PropsBase, 'tabla' | 'onCreada'>) {
     setTimeout(() => input.current?.focus(), 0)
   }
 
-  return { abierto, setAbierto, texto, setTexto, error, guardando, input, confirmar, abrir }
+  return { abierto, setAbierto, texto, setTexto, madre, setMadre, error, guardando, input, confirmar, abrir }
 }
 
 /** Desplegable con opción de crear el valor ahí mismo. */
@@ -54,12 +60,23 @@ export function SelectConAlta({
   tabla,
   opciones,
   onCreada,
+  madres,
 }: PropsBase & {
   etiqueta: string
   valor: string | null
   onCambio: (id: string | null) => void
+  /** Si se pasan, la nueva puede ir dentro de una de ellas (subcategoría). */
+  madres?: Referencia[]
 }) {
   const alta = useAlta({ tabla, onCreada })
+
+  // Si ya existe, se ofrece elegirla en vez de dejar el error solo.
+  const buscada = alta.madre
+    ? `${madres?.find((m) => m.id === alta.madre)?.nombre ?? ''} › ${alta.texto}`
+    : alta.texto
+  const existente = alta.error?.startsWith('Ya existe')
+    ? opciones.find((o) => mismoNombre(o.nombre, buscada))
+    : undefined
 
   function alTeclear(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Enter') {
@@ -88,25 +105,51 @@ export function SelectConAlta({
       </div>
 
       {alta.abierto ? (
-        <div className="flex gap-1.5">
-          <input
-            ref={alta.input}
-            value={alta.texto}
-            onChange={(e) => alta.setTexto(e.target.value)}
-            onKeyDown={alTeclear}
-            placeholder="Nombre y Enter"
-            className={claseInput}
-          />
-          <button
-            type="button"
-            onClick={() => alta.setAbierto(false)}
-            className="shrink-0 rounded-lg px-2 text-piedra-400 hover:bg-piedra-100 hover:text-piedra-600"
-            aria-label="Cancelar"
-          >
-            <svg className="size-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+        <div className="space-y-1.5">
+          {madres && madres.length > 0 && (
+            <select
+              value={alta.madre}
+              onChange={(e) => alta.setMadre(e.target.value)}
+              className={claseInput}
+              aria-label="Va dentro de"
+            >
+              <option value="">Categoría principal</option>
+              {madres.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Dentro de {m.nombre}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="flex gap-1.5">
+            <input
+              ref={alta.input}
+              value={alta.texto}
+              onChange={(e) => alta.setTexto(e.target.value)}
+              onKeyDown={alTeclear}
+              placeholder="Nombre"
+              className={claseInput}
+            />
+            {/* En el teléfono no hay Enter a mano: el botón crea lo mismo. */}
+            <button
+              type="button"
+              onClick={() => alta.confirmar((r) => onCambio(r.id))}
+              disabled={!alta.texto.trim() || alta.guardando}
+              className="shrink-0 rounded-lg bg-marca-700 px-3 text-xs font-medium text-white hover:bg-marca-600 disabled:opacity-50"
+            >
+              {alta.guardando ? 'Creando…' : 'Crear'}
+            </button>
+            <button
+              type="button"
+              onClick={() => alta.setAbierto(false)}
+              className="shrink-0 rounded-lg px-2 text-piedra-400 hover:bg-piedra-100 hover:text-piedra-600"
+              aria-label="Cancelar"
+            >
+              <svg className="size-4" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
       ) : (
         <select
@@ -123,7 +166,26 @@ export function SelectConAlta({
         </select>
       )}
 
-      {alta.error && <p className="mt-1 text-xs text-red-600">{alta.error}</p>}
+      {alta.error && (
+        <p className="mt-1 text-xs text-red-600">
+          {alta.error}
+          {existente && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={() => {
+                  onCambio(existente.id)
+                  alta.setAbierto(false)
+                }}
+                className="font-medium text-marca-700 underline hover:text-marca-600"
+              >
+                Usar esa
+              </button>
+            </>
+          )}
+        </p>
+      )}
     </div>
   )
 }

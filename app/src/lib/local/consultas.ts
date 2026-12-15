@@ -34,17 +34,45 @@ export async function listaConfig(clave: string, defecto: string[]): Promise<str
   Está duplicado a propósito y hay que mantener los dos lados iguales;
   la versión del servidor es la que manda.
 */
-type Umbrales = { lista: UmbralLocal[]; bajo: number; critico: number }
+type Umbrales = {
+  lista: UmbralLocal[]
+  bajo: number
+  critico: number
+  /** La madre de cada categoría que es subcategoría. */
+  madres?: Map<string, string>
+}
 
 /** Los umbrales y los valores generales, leídos una vez para toda una lista de resultados. */
 async function leerUmbrales(): Promise<Umbrales> {
   // Un aviso quitado no cuenta, igual que en vista_stock.
-  const [lista, bajo, critico] = await Promise.all([
+  const [lista, bajo, critico, categorias] = await Promise.all([
     db.umbral.toArray().then((us) => us.filter((u) => !u.eliminado_en)),
     valorConfig('stock.umbral_bajo_general', 10),
     valorConfig('stock.umbral_critico_general', 3),
+    db.referencia.where('tipo').equals('categoria').toArray(),
   ])
-  return { lista, bajo, critico }
+  const madres = new Map<string, string>()
+  for (const c of categorias) if (c.padre_id) madres.set(c.id, c.padre_id)
+  return { lista, bajo, critico, madres }
+}
+
+/*
+  El aviso de la categoría o, si no tiene, el de la más cercana hacia
+  arriba: «Alimento seco» sin aviso usa el de «Alimentos». Igual que
+  `aviso_de_categoria` en vista_stock.
+*/
+export function avisoDeCategoria(
+  categoriaId: string | null,
+  umbrales: UmbralLocal[],
+  madres: Map<string, string> = new Map(),
+): UmbralLocal | undefined {
+  let actual = categoriaId
+  for (let nivel = 0; actual && nivel <= 10; nivel++) {
+    const propio = umbrales.find((u) => u.ambito === 'categoria' && u.categoria_id === actual)
+    if (propio) return propio
+    actual = madres.get(actual) ?? null
+  }
+  return undefined
 }
 
 export async function estadoDeStock(
@@ -55,11 +83,9 @@ export async function estadoDeStock(
 ): Promise<EstadoStock> {
   if (cantidad < 0) return 'sobrevendido'
 
-  const { lista: umbrales, bajo: bajoGeneral, critico: criticoGeneral } = leidos ?? (await leerUmbrales())
+  const { lista: umbrales, bajo: bajoGeneral, critico: criticoGeneral, madres } = leidos ?? (await leerUmbrales())
   const porProducto = umbrales.find((u) => u.ambito === 'producto' && u.producto_id === productoId)
-  const porCategoria = categoriaId
-    ? umbrales.find((u) => u.ambito === 'categoria' && u.categoria_id === categoriaId)
-    : undefined
+  const porCategoria = avisoDeCategoria(categoriaId, umbrales, madres)
 
   const bajo = porProducto?.bajo ?? porCategoria?.bajo ?? bajoGeneral
   const critico = porProducto?.critico ?? porCategoria?.critico ?? criticoGeneral

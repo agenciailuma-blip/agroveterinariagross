@@ -22,8 +22,10 @@ export interface AvisoDeCategoria {
   categoria_id: string
   nombre: string
   productos: number
-  /** null: la categoría no tiene aviso propio y sus productos usan el general. */
+  /** null: la categoría no tiene aviso propio y sus productos usan el de su madre o el general. */
   aviso: Aviso | null
+  /** La categoría de la que cuelga, si es una subcategoría. */
+  madre_id: string | null
 }
 
 export interface ProductoConAviso {
@@ -57,12 +59,20 @@ export async function definirAvisoGeneral(aviso: Aviso) {
 export async function avisosPorCategoria(): Promise<AvisoDeCategoria[]> {
   const { data, error } = await supabase.rpc('avisos_por_categoria')
   if (error) throw new Error(error.message)
-  type Fila = { categoria_id: string; nombre: string; productos: number; bajo: number | null; critico: number | null }
+  type Fila = {
+    categoria_id: string
+    nombre: string
+    productos: number
+    bajo: number | null
+    critico: number | null
+    madre_id?: string | null
+  }
   return ((data ?? []) as Fila[]).map((f) => ({
     categoria_id: f.categoria_id,
     nombre: f.nombre,
     productos: Number(f.productos),
     aviso: f.bajo === null ? null : { bajo: Number(f.bajo), critico: Number(f.critico) },
+    madre_id: f.madre_id ?? null,
   }))
 }
 

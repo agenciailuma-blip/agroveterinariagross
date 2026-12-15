@@ -119,19 +119,26 @@ export default function Avisos() {
     onSuccess: (_r, { valor }) => {
       setEditando(null)
       qc.invalidateQueries({ queryKey: ['avisos-categorias'] })
-      listo(valor ? 'Aviso de la categoría guardado.' : 'Aviso quitado: la categoría vuelve al general.')
+      listo(valor ? 'Aviso de la categoría guardado.' : 'Aviso quitado: la categoría vuelve al de su madre o al general.')
     },
     onError: (e) => setError(enCastellano(e, 'No se pudo guardar el aviso de la categoría.')),
   })
 
   function editar(c: AvisoDeCategoria) {
     setEditando(c.categoria_id)
-    setBajo(String(c.aviso?.bajo ?? general.data?.bajo ?? ''))
-    setCritico(String(c.aviso?.critico ?? general.data?.critico ?? ''))
+    const heredado = c.aviso ?? madreConAviso(c)?.aviso ?? general.data
+    setBajo(String(heredado?.bajo ?? ''))
+    setCritico(String(heredado?.critico ?? ''))
     setError(null)
   }
 
   const problemaCategoria = editando ? problemaConAviso(bajo, critico) : null
+
+  // Una subcategoría sin aviso propio usa el de su madre, si lo tiene.
+  const madreConAviso = (c: AvisoDeCategoria) => {
+    const madre = c.madre_id ? categorias.data?.find((m) => m.categoria_id === c.madre_id) : undefined
+    return madre?.aviso ? madre : undefined
+  }
 
   return (
     <div className="space-y-4">
@@ -200,6 +207,10 @@ export default function Avisos() {
                   <div className="flex items-center gap-3">
                     {c.aviso ? (
                       <span className="text-sm tabular-nums text-tinta">Avisa con {texto(c.aviso)}</span>
+                    ) : madreConAviso(c) ? (
+                      <span className="text-sm text-piedra-400">
+                        Usa el de {madreConAviso(c)!.nombre} ({texto(madreConAviso(c)!.aviso!)})
+                      </span>
                     ) : (
                       <span className="text-sm text-piedra-400">
                         Usa el general{general.data ? ` (${texto(general.data)})` : ''}

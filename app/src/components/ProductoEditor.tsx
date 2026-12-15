@@ -724,6 +724,7 @@ export default function ProductoEditor({
             valor={estado.campos.categoria_id ?? null}
             onCambio={(id) => set({ categoria_id: id })}
             onCreada={(r) => onReferenciaCreada('categorias', r)}
+            madres={referencias.categorias.filter((c) => c.padre_id === null)}
           />
           <SelectConAlta
             etiqueta="Marca"

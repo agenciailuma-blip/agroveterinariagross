@@ -160,6 +160,8 @@ export interface ReferenciaLocal {
   id: string
   tipo: string // categoria | marca | presentacion | animal | etapa_vida
   nombre: string
+  /** Sólo en las categorías: la madre de una subcategoría. Sin campo: bajada antes del 15/12. */
+  padre_id?: string | null
   actualizado_en: string
   eliminado_en: string | null
 }

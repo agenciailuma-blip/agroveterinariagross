@@ -7,6 +7,7 @@ import { definirColchonTienda, definirSoloConsultar, definirVentaOnline, estadoE
 import type { EstadoEnTienda } from '@/lib/api/ventaOnline'
 import { explicarErrorDeEnvase } from '@/lib/envases'
 import type { NivelDeCadena } from '@/lib/envases'
+import { armarArbol, guardarCategoria, idsDentroDe } from '@/lib/api/categorias'
 
 export interface FilaListado {
   producto_id: string
@@ -77,8 +78,13 @@ export interface Referencia {
   nombre: string
 }
 
+/** Una categoría para los desplegables: `nombre` trae la ruta («Alimentos › Alimento seco»). */
+export interface CategoriaReferencia extends Referencia {
+  padre_id: string | null
+}
+
 export interface Referencias {
-  categorias: Referencia[]
+  categorias: CategoriaReferencia[]
   marcas: Referencia[]
   presentaciones: Referencia[]
   animales: Referencia[]
@@ -224,6 +230,13 @@ export async function listarProductos(
   if (web === 'en_web' && !canal) return { filas: [] as FilaListado[], total: 0 }
   const conWeb = web !== 'todos' && !!canal
 
+  let categoriaIds: string[] | null = null
+  if (categoriaId) {
+    const { data, error } = await supabase.from('categoria').select('id, padre_id').is('eliminado_en', null)
+    if (error) throw new Error(error.message)
+    categoriaIds = idsDentroDe(categoriaId, (data ?? []) as { id: string; padre_id: string | null }[])
+  }
+
   const armar = (desde: number, hasta: number) => {
     let q = supabase
       .from('vista_stock')
@@ -242,7 +255,8 @@ export async function listarProductos(
       q = q.or(`codigo.ilike.${patron},nombre_interno.ilike.${patron},nombre_publico.ilike.${patron}`)
     }
     if (soloSinRevisar) q = q.is('revisado_en', null)
-    if (categoriaId) q = q.eq('categoria_id', categoriaId)
+    // «Alimentos» trae también lo de sus subcategorías.
+    if (categoriaIds) q = q.in('categoria_id', categoriaIds)
     if (marcaId) q = q.eq('marca_id', marcaId)
     if (conWeb) {
       q = q.eq('web.canal_id', canal).eq('web.publicar', true)
@@ -350,7 +364,7 @@ export async function obtenerProducto(id: string) {
 
 export async function cargarReferencias(): Promise<Referencias> {
   const [cat, mar, pre, ani, eta, ali, rub, prov] = await Promise.all([
-    supabase.from('categoria').select('id, nombre').is('eliminado_en', null).order('orden'),
+    supabase.from('categoria').select('id, nombre, padre_id, orden').is('eliminado_en', null),
     supabase.from('marca').select('id, nombre').is('eliminado_en', null).order('nombre'),
     supabase.from('presentacion').select('id, nombre').is('eliminado_en', null).order('nombre'),
     supabase.from('animal').select('id, nombre').is('eliminado_en', null).order('orden'),
@@ -360,7 +374,10 @@ export async function cargarReferencias(): Promise<Referencias> {
     supabase.from('proveedor').select('id, nombre').is('eliminado_en', null).order('nombre'),
   ])
   return {
-    categorias: (cat.data ?? []) as Referencia[],
+    // Cada subcategoría debajo de su madre, con la ruta como nombre.
+    categorias: armarArbol((cat.data ?? []) as { id: string; nombre: string; padre_id: string | null; orden: number }[]).map(
+      (c) => ({ id: c.id, nombre: c.ruta, padre_id: c.padre_id }),
+    ),
     marcas: (mar.data ?? []) as Referencia[],
     presentaciones: (pre.data ?? []) as Referencia[],
     animales: (ani.data ?? []) as Referencia[],
@@ -400,9 +417,18 @@ function aSlug(texto: string) {
 export async function crearReferencia(
   tabla: TablaReferencia,
   nombre: string,
+  /** Sólo para categoría: la madre, si va como subcategoría. */
+  padreId: string | null = null,
 ): Promise<Referencia> {
   const limpio = nombre.trim()
   if (!limpio) throw new Error('El nombre no puede estar vacío.')
+
+  // La categoría pasa por la base, que conoce el árbol: el nombre
+  // repetido sin mirar acentos, los dos niveles y el slug con la madre.
+  if (tabla === 'categoria') {
+    const id = await guardarCategoria({ nombre: limpio, padreId })
+    return { id, nombre: limpio }
+  }
 
   const { data, error } = await supabase
     .from(tabla)

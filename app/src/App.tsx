@@ -15,6 +15,7 @@ import ImportarProductos from '@/pages/ImportarProductos'
 import Inventario from '@/pages/Inventario'
 import Stock from '@/pages/Stock'
 import Avisos from '@/pages/Avisos'
+import Categorias from '@/pages/Categorias'
 import OrdenesInternas from '@/pages/OrdenesInternas'
 import OrdenInternaImprimible from '@/pages/OrdenInternaImprimible'
 import PedidosProveedor from '@/pages/PedidosProveedor'
@@ -169,6 +170,7 @@ function Rutas() {
         <Route index element={destino ? <Navigate to={destino} replace /> : <Inicio />} />
         <Route path="productos" element={<Productos />} />
         <Route path="productos/importar" element={<ImportarProductos />} />
+        <Route path="productos/categorias" element={<Categorias />} />
         <Route path="stock" element={<Stock />} />
         <Route path="stock/avisos" element={<Avisos />} />
         <Route path="compras/ordenes" element={<OrdenesInternas />} />

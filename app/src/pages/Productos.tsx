@@ -1059,11 +1059,16 @@ export default function Productos() {
                 enTienda={creando ? null : (detalle.data?.tienda ?? null)}
                 tiendaPendiente={tiendaPendiente}
                 onCrearSuelta={puedeCrear && seleccionado && !creando ? crearSuelta : undefined}
-                onReferenciaCreada={(grupo, nueva) =>
+                onReferenciaCreada={(grupo, nueva) => {
                   qc.setQueryData(['referencias'], (prev: Referencias | undefined) =>
                     prev ? { ...prev, [grupo]: [...prev[grupo], nueva] } : prev,
                   )
-                }
+                  // Una categoría nueva va en su lugar del árbol y con la ruta: se vuelven a pedir.
+                  if (grupo === 'categorias') {
+                    qc.invalidateQueries({ queryKey: ['referencias'] })
+                    qc.invalidateQueries({ queryKey: ['categorias'] })
+                  }
+                }}
               />
             )}
           </div>
