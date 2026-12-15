@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { EstadoStock } from '@/lib/tipos'
-import { ordenarPorParecido, textoDeBusqueda } from '@/lib/busquedaProductos'
+import { MAXIMO_RESULTADOS, ordenarPorParecido, textoDeBusqueda } from '@/lib/busquedaProductos'
 import {
   buscarClientesLocal,
   buscarProductosLocal,
@@ -178,13 +178,13 @@ export async function verificarPin(pin: string, terminalId: string): Promise<Ope
   vendedor. Al servidor se va sólo si todavía no hay copia, que es el
   primer arranque de una terminal nueva.
 */
-export async function buscarProductosVenta(texto: string): Promise<ProductoVenta[]> {
+export async function buscarProductosVenta(texto: string, maximo = MAXIMO_RESULTADOS): Promise<ProductoVenta[]> {
   if (!texto.trim()) return []
-  if (await hayDatosLocales()) return buscarProductosLocal(texto)
-  return buscarProductosServidor(texto)
+  if (await hayDatosLocales()) return buscarProductosLocal(texto, maximo)
+  return buscarProductosServidor(texto, maximo)
 }
 
-async function buscarProductosServidor(texto: string): Promise<ProductoVenta[]> {
+async function buscarProductosServidor(texto: string, maximo: number): Promise<ProductoVenta[]> {
   // Primero por código de barra exacto: es el caso del lector, y tiene
   // que ganar siempre. Un escaneo no puede devolver una lista.
   const { data: porBarra } = await supabase
@@ -217,7 +217,7 @@ async function buscarProductosServidor(texto: string): Promise<ProductoVenta[]> 
       const v = `"%${w.replace(/[\\"]/g, (c) => `\\${c}`)}%"`
       q = q.or(`codigo.ilike.${v},nombre_interno.ilike.${v},nombre_publico.ilike.${v}`)
     }
-    q = q.order('nombre_interno').limit(300)
+    q = q.order('nombre_interno').limit(Math.max(300, maximo * 2))
   }
 
   const { data: crudos, error } = await q
@@ -228,7 +228,7 @@ async function buscarProductosServidor(texto: string): Promise<ProductoVenta[]> 
         busqueda: textoDeBusqueda(f.codigo, f.nombre_interno, f.nombre_publico),
         codigo: f.codigo ?? '',
         nombre: f.nombre_interno ?? '',
-      })).map(({ nombre_publico: _np, ...f }) => f)
+      }), maximo).map(({ nombre_publico: _np, ...f }) => f)
     : (crudos ?? []).map(({ nombre_publico: _np, ...f }) => f)
 
   // La vista no expone condicion_iva; se completa desde producto.

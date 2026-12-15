@@ -55,6 +55,7 @@ import type { DatosLineaLibre } from '@/components/LineaLibre'
 import { useAtajo, useBotonConAtajo } from '@/lib/atajos'
 import { TeclaAtajo } from '@/components/Atajos'
 import { primeroElCodigoExacto, useEscribirEnElBuscador, useListaConFlechas } from '@/lib/buscador'
+import { alLlegarAlFondo, useProductosDeATandas } from '@/lib/productosDeATandas'
 
 // Las claves viven con el cartel de error, que las borra con «Empezar de cero».
 const BORRADOR = CLAVE_VENTA_EN_CURSO
@@ -276,11 +277,13 @@ export default function PuntoDeVenta() {
     onError: (e) => setError(enCastellano(e, 'No se pudo mandar el presupuesto a la caja.')),
   })
 
-  const resultados = useQuery({
-    queryKey: ['venta-buscar', debounced],
-    queryFn: () => buscarProductosVenta(debounced),
-    enabled: debounced.length >= 2 && !buscaPresupuesto,
-  })
+  // De a 50 y 50 más al llegar al fondo (pedido de Lucas del 15/12, ver lib/productosDeATandas.ts).
+  const {
+    resultados,
+    hayMas: hayMasResultados,
+    cargarMas: cargarMasResultados,
+    cargandoMas,
+  } = useProductosDeATandas(debounced, debounced.length >= 2 && !buscaPresupuesto)
 
   const clientes = useQuery({
     queryKey: ['venta-clientes', textoCliente],
@@ -297,7 +300,16 @@ export default function PuntoDeVenta() {
     () => primeroElCodigoExacto(resultados.data ?? [], debounced),
     [resultados.data, debounced],
   )
-  const flechasProductos = useListaConFlechas(encontrados, (p) => void agregar(p))
+  const flechasProductos = useListaConFlechas(
+    encontrados,
+    (p) => void agregar(p),
+    (p) => p.producto_id,
+  )
+  // Bajando con las flechas, cerca del último ya se piden los siguientes.
+  useEffect(() => {
+    if (encontrados.length && flechasProductos.marcado >= encontrados.length - 5) cargarMasResultados()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flechasProductos.marcado, encontrados.length])
 
   /*
     Pedido de Lucas del 03/12: la lista de resultados llega hasta el
@@ -357,7 +369,9 @@ export default function PuntoDeVenta() {
       setDebounced(texto.trim())
       return
     }
-    const listaAlDia = debounced === texto.trim() && !resultados.isFetching
+    // Mientras se cargan los 50 siguientes la lista sigue al día: Enter elige el marcado.
+    const listaAlDia =
+      debounced === texto.trim() && (!resultados.isFetching || cargandoMas)
     if (e.key === 'Enter' && !listaAlDia) {
       e.preventDefault()
       void agregarLoEscrito()
@@ -1217,6 +1231,7 @@ export default function PuntoDeVenta() {
                 flechasProductos.lista.current = el
               }}
               style={altoLista ? { maxHeight: altoLista } : undefined}
+              onScroll={alLlegarAlFondo(cargarMasResultados)}
               className="absolute top-full right-0 left-0 z-20 mt-1 max-h-80 overflow-y-auto rounded-xl bg-white shadow-lg ring-1 ring-borde"
             >
               {resultados.isPending && (
@@ -1260,6 +1275,11 @@ export default function PuntoDeVenta() {
                   </div>
                 </button>
               ))}
+              {hayMasResultados && (
+                <p className="px-4 py-3 text-center text-sm text-piedra-400">
+                  {resultados.isFetching ? 'Cargando más…' : 'Bajá para ver más'}
+                </p>
+              )}
             </div>
           )}
         </div>

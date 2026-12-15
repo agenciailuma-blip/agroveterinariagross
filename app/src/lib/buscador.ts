@@ -77,7 +77,11 @@ function hayVentanaAbierta(): boolean {
   tecla. La lista marca su renglón con `data-marcado`, y la marca se
   mantiene a la vista aunque la lista se desplace.
 */
-export function useListaConFlechas<T>(items: readonly T[] | undefined, onElegir: (item: T) => void) {
+export function useListaConFlechas<T>(
+  items: readonly T[] | undefined,
+  onElegir: (item: T) => void,
+  clave?: (item: T) => unknown,
+) {
   const [marcado, setMarcado] = useState(0)
   const lista = useRef<HTMLElement | null>(null)
   // Si se movió con las flechas, lo próximo que se escriba es una búsqueda nueva.
@@ -86,14 +90,23 @@ export function useListaConFlechas<T>(items: readonly T[] | undefined, onElegir:
   /*
     Vuelve arriba sólo si cambiaron los resultados, no si la lista se
     armó de nuevo con los mismos: una pantalla que la recalcula en cada
-    dibujo dejaría la marca siempre en el primero.
+    dibujo dejaría la marca siempre en el primero. Con `clave`, una
+    lista que creció (se cargaron más al llegar al fondo) tampoco cuenta
+    como nueva: la marca se queda donde estaba.
   */
   const anteriores = useRef<readonly T[] | undefined>(undefined)
   useEffect(() => {
     const antes = anteriores.current
     anteriores.current = items
-    const iguales = !!antes && !!items && antes.length === items.length && antes.every((x, i) => x === items[i])
+    const mismo = (a: T, b: T) => a === b || (!!clave && clave(a) === clave(b))
+    const iguales =
+      !!antes &&
+      !!items &&
+      (clave ? antes.length <= items.length : antes.length === items.length) &&
+      antes.every((x, i) => mismo(x, items[i]))
     if (!iguales) setMarcado(0)
+    // `clave` no entra: es una función que cada pantalla arma de nuevo en cada dibujo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items])
 
   useEffect(() => {

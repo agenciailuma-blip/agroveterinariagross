@@ -77,6 +77,12 @@ describe('cuántos', () => {
     expect(buscar(muchos, 'shampoo')).toHaveLength(MAXIMO_RESULTADOS)
   })
 
+  it('pidiendo más, trae las 65 variedades de Royal (pedido del 15/12)', () => {
+    const royal = Array.from({ length: 65 }, (_, i) => ({ codigo: String(2000 + i), nombre: `ROYAL CAT ${i}` }))
+    expect(buscar(royal, 'royal')).toHaveLength(MAXIMO_RESULTADOS)
+    expect(buscar(royal, 'royal', MAXIMO_RESULTADOS * 2)).toHaveLength(65)
+  })
+
   it('lo que mejor coincide no queda afuera del corte', () => {
     const muchos: P[] = Array.from({ length: 60 }, (_, i) => ({ codigo: String(1000 + i), nombre: `AAA CASTRADOS ${i}` }))
     muchos.push({ codigo: '14', nombre: 'ZZZ TRADIC' })

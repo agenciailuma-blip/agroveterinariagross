@@ -1,5 +1,5 @@
 import { db, normalizar } from '@/lib/local/db'
-import { ordenarPorParecido, palabrasDeBusqueda } from '@/lib/busquedaProductos'
+import { MAXIMO_RESULTADOS, ordenarPorParecido, palabrasDeBusqueda } from '@/lib/busquedaProductos'
 import type { ClienteLocal, UmbralLocal } from '@/lib/local/db'
 import { abrirCliente } from '@/lib/local/cifrado'
 import type { EstadoStock } from '@/lib/tipos'
@@ -73,7 +73,7 @@ export async function hayDatosLocales() {
   return (await db.producto.count()) > 0
 }
 
-export async function buscarProductosLocal(texto: string): Promise<ProductoVenta[]> {
+export async function buscarProductosLocal(texto: string, maximo = MAXIMO_RESULTADOS): Promise<ProductoVenta[]> {
   const limpio = texto.trim()
   if (!limpio) return []
 
@@ -96,7 +96,7 @@ export async function buscarProductosLocal(texto: string): Promise<ProductoVenta
       busqueda: p.busqueda,
       codigo: p.codigo ?? '',
       nombre: p.nombre_interno ?? '',
-    }))
+    }), maximo)
   }
 
   const [saldos, umbrales] = await Promise.all([db.saldo.bulkGet(productos.map((p) => p!.id)), leerUmbrales()])

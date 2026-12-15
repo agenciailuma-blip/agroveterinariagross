@@ -13,14 +13,16 @@
     más palabras del producto *empiezan* con lo escrito, más arriba
     («trad» pone TRADIC antes que CASTRADOS); a igual parecido, por
     nombre.
-  · Se muestran hasta MAXIMO_RESULTADOS.
+  · Se muestran de a MAXIMO_RESULTADOS. Pedido de Lucas del 15/12:
+    Royal tiene 65 variedades y la lista cortaba a las 40; en el punto
+    de venta, al llegar al fondo se cargan 50 más, sin tope.
 
   Pura, sin base: la usan la búsqueda local y la del servidor, así las
   dos ordenan igual.
   ─────────────────────────────────────────────────────────────
 */
 
-export const MAXIMO_RESULTADOS = 40
+export const MAXIMO_RESULTADOS = 50
 
 /** Sin acentos ni mayúsculas, igual que `normalizar` de la base local. */
 function sinAcentos(texto: string) {
