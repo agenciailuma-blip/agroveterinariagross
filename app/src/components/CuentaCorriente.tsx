@@ -20,6 +20,7 @@ import { moneda } from '@/lib/tipos'
 import { botonChico } from '@/estilos'
 import { usePagina } from '@/lib/usePagina'
 import Paginador from '@/components/Paginador'
+import { COLOR_MUESTRA, COLOR_RENGLON, ladoDeMovimiento } from '@/lib/colorMovimiento'
 
 const fecha = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -142,16 +143,21 @@ export default function CuentaCorriente({
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-borde">
+        {/* El saldo con el color de su lado: ámbar si debe, verde si tiene a favor. */}
+        <div
+          className={`rounded-xl p-4 shadow-sm ring-1 ${
+            saldo > 0 ? 'bg-amber-50 ring-amber-300' : saldo < 0 ? 'bg-verde-50 ring-verde-300' : 'bg-white ring-borde'
+          }`}
+        >
           <p className="text-xs font-medium text-piedra-500">Saldo</p>
           <p
             className={`mt-1 text-2xl font-semibold tabular-nums ${
-              saldo > 0 ? 'text-tinta' : 'text-verde-700'
+              saldo > 0 ? 'text-amber-900' : 'text-verde-700'
             }`}
           >
             {moneda.format(saldo)}
           </p>
-          <p className="text-xs text-piedra-400">
+          <p className={`text-xs font-medium ${saldo > 0 ? 'text-amber-800' : saldo < 0 ? 'text-verde-700' : 'text-piedra-400'}`}>
             {saldo > 0 ? 'nos debe' : saldo < 0 ? 'a favor del cliente' : 'sin deuda'}
           </p>
         </div>
@@ -304,8 +310,18 @@ export default function CuentaCorriente({
       )}
 
       <div className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-borde">
-        <div className="border-b border-borde px-5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-borde px-5 py-2.5">
           <p className="text-xs font-medium tracking-wide text-piedra-400 uppercase">Movimientos</p>
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-piedra-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`inline-block size-3 rounded-sm ${COLOR_MUESTRA.compra}`} aria-hidden />
+              Compras
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`inline-block size-3 rounded-sm ${COLOR_MUESTRA.pago}`} aria-hidden />
+              Pagos y créditos
+            </span>
+          </p>
         </div>
         {sinPapel && (
           <p role="alert" className="border-b border-borde bg-amber-50 px-5 py-2 text-xs text-amber-900">
@@ -326,7 +342,7 @@ export default function CuentaCorriente({
           {movimientos.data?.map((m) => {
             const vencido = m.importe > 0 && m.vencimiento && new Date(m.vencimiento) < new Date()
             return (
-              <li key={m.id} className="flex items-start gap-3 px-5 py-2.5">
+              <li key={m.id} className={`flex items-start gap-3 py-2.5 pr-5 pl-4 ${COLOR_RENGLON[ladoDeMovimiento(m.importe)]}`}>
                 <div className="min-w-0 flex-1">
                   {tienePapel(m, recibos.data) ? (
                     <button
@@ -369,7 +385,7 @@ export default function CuentaCorriente({
                 </div>
                 <p
                   className={`shrink-0 whitespace-nowrap text-right font-medium tabular-nums ${
-                    m.importe > 0 ? 'text-tinta' : 'text-verde-700'
+                    m.importe > 0 ? 'text-amber-900' : 'text-verde-700'
                   }`}
                 >
                   {m.importe > 0 ? '' : '−'}

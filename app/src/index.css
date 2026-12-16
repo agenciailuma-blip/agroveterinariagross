@@ -188,3 +188,12 @@ input[type='search']::-webkit-search-cancel-button {
   background-color: var(--color-marca-200);
   box-shadow: inset 5px 0 0 var(--color-marca-700);
 }
+
+/*
+  Los colores de los renglones del resumen de cuenta corriente salen
+  también impresos y en el PDF: sin esto el navegador saca los fondos.
+*/
+.con-colores {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}

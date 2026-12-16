@@ -14,6 +14,7 @@ import {
 } from '@/lib/api/resumenCuentaCorriente'
 import { moneda } from '@/lib/tipos'
 import { boton, campo } from '@/estilos'
+import { COLOR_MUESTRA } from '@/lib/colorMovimiento'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -199,8 +200,18 @@ function Hoja({ r, emisor }: { r: ResumenCuentaCorriente; emisor: Record<string,
         </dl>
       </div>
 
-      {/* ── Movimientos ── */}
-      <table className="mt-2 w-full border-2 border-tinta">
+      {/* ── Movimientos ── (verde lo que baja la deuda, ámbar lo que la sube) */}
+      <p className="con-colores mt-2 flex justify-end gap-4 text-[10px] text-piedra-600">
+        <span className="inline-flex items-center gap-1">
+          <span className={`inline-block size-2.5 rounded-sm ${COLOR_MUESTRA.compra}`} aria-hidden />
+          Compras
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className={`inline-block size-2.5 rounded-sm ${COLOR_MUESTRA.pago}`} aria-hidden />
+          Pagos y créditos
+        </span>
+      </p>
+      <table className="con-colores mt-1 w-full border-2 border-tinta">
         <thead>
           <tr className="border-b-2 border-tinta text-left">
             <th className="px-2 py-1 font-semibold">Fecha</th>
@@ -228,7 +239,12 @@ function Hoja({ r, emisor }: { r: ResumenCuentaCorriente; emisor: Record<string,
             </tr>
           ) : (
             r.movimientos.map((m) => (
-              <tr key={m.orden} className="break-inside-avoid align-top">
+              <tr
+                key={m.orden}
+                className={`break-inside-avoid border-b border-white align-top ${
+                  m.haber > 0 ? 'bg-verde-100' : m.debe > 0 ? 'bg-amber-100' : ''
+                }`}
+              >
                 <td className="px-2 py-0.5 tabular-nums">{fechaCorta(m.fecha)}</td>
                 <td className="px-2 py-0.5">
                   {m.concepto || ETIQUETA_MOVIMIENTO[m.tipo] || m.tipo}
@@ -245,7 +261,13 @@ function Hoja({ r, emisor }: { r: ResumenCuentaCorriente; emisor: Record<string,
                 <td className="px-2 py-0.5 text-right tabular-nums">
                   {m.haber > 0 ? moneda.format(m.haber) : ''}
                 </td>
-                <td className="px-2 py-0.5 text-right tabular-nums">{moneda.format(m.saldo)}</td>
+                <td
+                  className={`px-2 py-0.5 text-right tabular-nums ${
+                    m.saldo < 0 ? 'text-verde-700' : ''
+                  }`}
+                >
+                  {moneda.format(m.saldo)}
+                </td>
               </tr>
             ))
           )}
