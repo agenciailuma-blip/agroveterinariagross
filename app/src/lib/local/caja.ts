@@ -323,6 +323,8 @@ async function validarCobro(
   pagos: PagoLocal[],
   /** Quien autorizó, con su PIN, venderle a cuenta corriente a un cliente con deuda vencida. */
   vencidoAutorizadoPor: string | null = null,
+  /** Sale con factura ahora. Con proforma, la percepción va en la factura de después. */
+  conFactura = true,
 ): Promise<void> {
   if (!['borrador', 'en_caja'].includes(venta.estado)) {
     throw new Error(`La venta está ${venta.estado} y no se puede cobrar.`)
@@ -334,9 +336,15 @@ async function validarCobro(
     base acepta también la venta sola —la usan la tienda web y las cajas
     con una versión anterior—, pero esta caja cobra siempre la factura
     entera: si no, la factura sale por más de lo que entró.
+
+    Con proforma no hay factura ahora: se cobra la venta sola, igual que
+    lo que muestra la pantalla. Si después se factura, la percepción la
+    calcula esa factura y entra a la cuenta en ese momento. Hasta el
+    16/12 se sumaba igual y la proforma a un Responsable Inscripto no se
+    podía cobrar.
   */
   const pagado = Math.round(pagos.reduce((s, p) => s + Number(p.importe), 0) * 100) / 100
-  const percepcion = await percepcionDeVentaLocal(venta.id)
+  const percepcion = conFactura ? await percepcionDeVentaLocal(venta.id) : 0
   const aCobrar = alCentavo(Number(venta.total) + percepcion)
   if (Math.abs(pagado - aCobrar) > 0.01) {
     throw new Error(
@@ -424,13 +432,15 @@ export async function cobrarLocal(datos: {
   cajeroId: string
   pagos: PagoLocal[]
   vencidoAutorizadoPor?: string | null
+  /** Sale con factura ahora (lo de siempre). Falso con proforma. */
+  conFactura?: boolean
 }): Promise<void> {
   const guardada = await db.venta.get(datos.ventaId)
   if (!guardada) throw new Error('La venta no está en esta computadora.')
   const venta = await abrirVenta(guardada)
 
   const lineas = await db.venta_linea.where('venta_id').equals(datos.ventaId).toArray()
-  await validarCobro(venta, lineas, datos.pagos, datos.vencidoAutorizadoPor ?? null)
+  await validarCobro(venta, lineas, datos.pagos, datos.vencidoAutorizadoPor ?? null, datos.conFactura ?? true)
 
   await encolar(datos.ventaId, [
     ...datos.pagos.map((p, i) => ({

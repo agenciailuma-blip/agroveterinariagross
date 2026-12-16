@@ -194,6 +194,9 @@ export default function CobroDeVenta({
   const percepcionAhora =
     esResponsableInscripto && documentacion === 'fiscal' ? (percepcion.data ?? 0) : 0
 
+  /** La venta que esta pantalla marcó como proforma en la base y todavía no se cobró. */
+  const marcadaSinFactura = useRef<string | null>(null)
+
   /** Lo que la venta cuesta después de un cambio, con su percepción si le toca. */
   async function conPercepcion(total: number): Promise<number> {
     // Sólo con factura ahora: si se factura después, la percepción la
@@ -486,7 +489,24 @@ Queda anulada, no se borra. Si otra computadora la cobró sin conexión, ese cob
         después, con la plata adentro y un documento que no se puede
         emitir.
       */
-      if (sinFactura && documentacion !== 'a_convenir') await marcarDocumentacion(seleccionada!, documentacion)
+      if (sinFactura && documentacion !== 'a_convenir') {
+        await marcarDocumentacion(seleccionada!, documentacion)
+        marcadaSinFactura.current = seleccionada!
+      }
+
+      /*
+        Y al revés: si quedó marcada como proforma —un intento anterior
+        que no cerró, o venía así— y ahora sale con factura, se vuelve a
+        marcar con factura. Si no, la base la sigue tomando por proforma,
+        no le cuenta la percepción y rechaza el cobro al subir.
+      */
+      if (
+        !sinFactura &&
+        (venta.data?.documentacion !== 'fiscal' || marcadaSinFactura.current === seleccionada)
+      ) {
+        await marcarDocumentacion(seleccionada!, 'fiscal')
+        marcadaSinFactura.current = null
+      }
 
       const { subida } = await cobrar(
         seleccionada!,
@@ -494,6 +514,7 @@ Queda anulada, no se borra. Si otra computadora la cobró sin conexión, ese cob
         operador!.usuario_id,
         pagos,
         autorizoVencido?.usuario_id ?? null,
+        !sinFactura,
       )
       setCobrada(true)
 

@@ -587,10 +587,12 @@ export async function cobrar(
   cajeroId: string,
   pagos: PagoNuevo[],
   vencidoAutorizadoPor: string | null = null,
+  /** Sale con factura ahora. Con proforma no se cobra la percepción. */
+  conFactura = true,
 ): Promise<{ subida: boolean }> {
   await ventaNoDescartada(ventaId)
   await asegurarVentaLocal(ventaId)
-  await cobrarLocal({ ventaId, cajaId, cajeroId, pagos, vencidoAutorizadoPor })
+  await cobrarLocal({ ventaId, cajaId, cajeroId, pagos, vencidoAutorizadoPor, conFactura })
 
   if (!navigator.onLine) return { subida: false }
 

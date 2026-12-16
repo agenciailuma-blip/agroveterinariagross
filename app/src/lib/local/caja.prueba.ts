@@ -211,6 +211,36 @@ describe('la percepción de IIBB al cobrar', () => {
     expect(await saldoCuentaCorrienteLocal(CLIENTE)).toBe(1243100)
   })
 
+  /*
+    Con proforma no hay factura ahora: se cobra la venta sola, como la
+    muestra la pantalla. Hasta el 16/12 se exigía la percepción y la
+    proforma a cuenta corriente a un Responsable Inscripto no salía.
+  */
+  it('con proforma a cuenta corriente cobra la venta sola', async () => {
+    await sembrar({ condicion: 1, precio: 605000, cuentaCorriente: true, saldo: 0 })
+    await cobrarLocal({
+      ventaId: VENTA,
+      cajaId: 'caja-1',
+      cajeroId: 'u-1',
+      pagos: [{ medio_pago_id: CUENTA_CORRIENTE, importe: 1210000, cuotas: 1, referencia: null }],
+      conFactura: false,
+    })
+    expect(await saldoCuentaCorrienteLocal(CLIENTE)).toBe(1210000)
+  })
+
+  it('con proforma no acepta la percepción encima', async () => {
+    await sembrar({ condicion: 1, precio: 605000 })
+    await expect(
+      cobrarLocal({
+        ventaId: VENTA,
+        cajaId: 'caja-1',
+        cajeroId: 'u-1',
+        pagos: [{ medio_pago_id: EFECTIVO, importe: 1243100, cuotas: 1, referencia: null }],
+        conFactura: false,
+      }),
+    ).rejects.toThrow(/el total es 1210000/)
+  })
+
   it('por debajo del mínimo no hay percepción', async () => {
     await sembrar({ condicion: 1, precio: 30250 }) // $50.000 de neto: $1.655
     expect(await percepcionDeVentaLocal(VENTA)).toBe(0)
