@@ -26,6 +26,11 @@ import {
   resumenDePeso,
   stockDeHoy,
   pesoAListado,
+  obtenerVentasPorHora,
+  mapaDelLocal,
+  mapaAListado,
+  type CanalDeHora,
+  type MedidaDeHora,
   obtenerMediosDePago,
   resumenDeMedios,
   filasDeMedios,
@@ -683,9 +688,193 @@ function VentasDelPeriodo({
 
       <ComoPagan desde={desde} hasta={hasta} />
 
+      <CuandoHayMovimiento desde={desde} hasta={hasta} />
+
       <LoQueMasPesa lineas={datos.lineas} desde={desde} hasta={hasta} />
 
       <ClientesQueNoVuelven />
+    </>
+  )
+}
+
+/* ─── Cuándo hay movimiento ─── */
+
+const CANALES_DEL_MAPA = {
+  local: { texto: 'El local', canales: ['local'] },
+  todos: { texto: 'Todos los canales', canales: ['local', 'online', 'mayorista'] },
+} as const satisfies Record<string, { texto: string; canales: readonly CanalDeHora[] }>
+type CanalDelMapa = keyof typeof CANALES_DEL_MAPA
+
+/* Cinco tonos, del más claro al más fuerte, como en «Cuándo vende» del Equipo. Enteros para que Tailwind los vea. */
+const TONOS_DEL_MAPA = ['bg-piedra-50', 'bg-marca-100', 'bg-marca-300', 'bg-marca-500', 'bg-marca-700'] as const
+
+/*
+  Los días y horarios de más movimiento del local, en promedio por día:
+  para saber cuándo hace falta más gente en el mostrador y cuándo hay
+  tiempo para reponer o recibir mercadería.
+*/
+function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string }) {
+  const [canal, setCanal] = useState<CanalDelMapa>('local')
+  const [medida, setMedida] = useState<MedidaDeHora>('ventas')
+  const datos = useQuery({
+    queryKey: ['reporte-ventas-por-hora', desde, hasta],
+    queryFn: () => obtenerVentasPorHora(desde, hasta),
+  })
+  const m = useMemo(
+    () => mapaDelLocal(datos.data ?? [], CANALES_DEL_MAPA[canal].canales, medida, desde, hasta),
+    [datos.data, canal, medida, desde, hasta],
+  )
+  const orden = useOrden('reporte-cuando-hay-movimiento', m.porDia, {
+    dia: (d) => d.dia,
+    ventas: (d) => d.ventas,
+    vendido: (d) => d.vendido,
+    ticket: (d) => d.ticket,
+  })
+  const enPlata = medida === 'vendido'
+  const valor = (v: number) => (enPlata ? moneda.format(Math.round(v)) : decimalCorto(v))
+  const tono = (v: number) =>
+    v <= 0 || m.maximo === 0 ? TONOS_DEL_MAPA[0] : TONOS_DEL_MAPA[Math.min(4, Math.ceil((v / m.maximo) * 4))]
+  const franja = (f: { dia: number; hora: number }) => `${NOMBRE_DE_DIA[f.dia - 1]} de ${f.hora} a ${f.hora + 1}`
+  const deQue = CANALES_DEL_MAPA[canal].texto.toLowerCase()
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Cuándo hay movimiento"
+        detalle="Un lunes típico, un martes típico…: el promedio de esos días en el período, por hora. Más oscuro, más movimiento."
+        bajar={
+          m.dias.length
+            ? () => bajarListado(`cuando-hay-movimiento-${desde}-al-${hasta}.xlsx`, mapaAListado(m, medida, deQue, desde, hasta))
+            : undefined
+        }
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Pildoras
+          opciones={(Object.keys(CANALES_DEL_MAPA) as CanalDelMapa[]).map((c) => [c, CANALES_DEL_MAPA[c].texto] as const)}
+          elegida={canal}
+          elegir={setCanal}
+        />
+        <Pildoras
+          opciones={[['ventas', 'Cantidad de ventas'], ['vendido', 'Plata'] ] as const}
+          elegida={medida}
+          elegir={setMedida}
+        />
+      </div>
+
+      {datos.isPending ? (
+        <p className="text-sm text-piedra-400">Buscando las ventas por hora…</p>
+      ) : datos.isError ? (
+        <NoSePudo e={datos.error} que="las ventas por hora" />
+      ) : m.dias.length === 0 ? (
+        <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Sin ventas en el período.</p>
+      ) : (
+        <>
+          <div className={`${tarjeta} space-y-3 p-3 sm:p-4`}>
+            <div
+              role="img"
+              aria-label={m.mejor ? `El momento más fuerte: ${franja(m.mejor)}.` : 'Sin ventas.'}
+              className="grid gap-0.5 text-[11px] text-piedra-500 sm:gap-1 sm:text-xs"
+              style={{ gridTemplateColumns: `2rem repeat(${m.horas.length}, minmax(0, 1fr))` }}
+            >
+              <span />
+              {m.horas.map((h, i) => (
+                <span key={h} className="text-center tabular-nums">{i % 2 === 0 ? h : ''}</span>
+              ))}
+              {m.dias.map((d) => (
+                <FilaDelMapa
+                  key={d}
+                  nombre={NOMBRE_DE_DIA[d - 1].slice(0, 3)}
+                  largo={NOMBRE_DE_DIA[d - 1]}
+                  valores={m.valores[d - 1]}
+                  horas={m.horas}
+                  tono={tono}
+                  texto={valor}
+                />
+              ))}
+            </div>
+            <p className="flex items-center justify-end gap-1 text-xs text-piedra-500" aria-hidden="true">
+              <span>Menos</span>
+              {TONOS_DEL_MAPA.map((t) => <span key={t} className={`h-3 w-3 rounded-sm ring-1 ring-borde ${t}`} />)}
+              <span>más</span>
+            </p>
+          </div>
+          {m.mejor && (
+            <p className="text-xs text-piedra-600">
+              El momento más fuerte: <span className="font-medium text-tinta">{franja(m.mejor)}</span> ({valor(m.mejor.valor)}
+              {enPlata ? '' : ' ventas'} en un día típico).
+              {m.tranquila && (
+                <>
+                  {' '}La hora más tranquila de la semana, dentro del horario en que se vende:{' '}
+                  <span className="font-medium text-tinta">de {m.tranquila.hora} a {m.tranquila.hora + 1}</span> ({valor(m.tranquila.valor)}
+                  {enPlata ? '' : ' ventas'} por día): buena para reponer o recibir mercadería.
+                </>
+              )}
+            </p>
+          )}
+
+          <div className={`${tarjeta} overflow-hidden`}>
+            <table className="w-full table-auto text-sm">
+              <thead>
+                <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                  <EncabezadoOrdenable columna="dia" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Día</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ventas" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Ventas, día típico</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ticket" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Por venta</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="vendido" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Vendido, día típico</EncabezadoOrdenable>
+                </tr>
+              </thead>
+              <tbody>
+                {orden.filas.map((d) => (
+                  <tr key={d.dia} className="border-b border-borde last:border-0 align-top">
+                    <td className="w-full px-3 py-2.5 text-tinta sm:px-4">
+                      {NOMBRE_DE_DIA[d.dia - 1]}
+                      {d.ticket !== null && (
+                        <span className="block text-xs text-piedra-500 sm:hidden">{moneda.format(Math.round(d.ticket))} por venta</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:px-4">{decimalCorto(d.ventas)}</td>
+                    <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                      {d.ticket === null ? '—' : moneda.format(Math.round(d.ticket))}
+                    </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-tinta sm:px-4">{moneda.format(Math.round(d.vendido))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+const NOMBRE_DE_DIA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const
+
+/** «12» o «3,5»: un decimal sólo cuando hace falta. */
+function decimalCorto(v: number): string {
+  return v.toLocaleString('es-AR', { maximumFractionDigits: 1 })
+}
+
+function FilaDelMapa({
+  nombre,
+  largo,
+  valores,
+  horas,
+  tono,
+  texto,
+}: {
+  nombre: string
+  largo: string
+  valores: number[]
+  horas: number[]
+  tono: (v: number) => string
+  texto: (v: number) => string
+}) {
+  return (
+    <>
+      <span className="self-center">{nombre}</span>
+      {valores.map((v, i) => (
+        <span key={horas[i]} title={`${largo} de ${horas[i]} a ${horas[i] + 1}: ${texto(v)} en un día típico`} className={`h-5 rounded-sm sm:h-6 ${tono(v)}`} />
+      ))}
     </>
   )
 }

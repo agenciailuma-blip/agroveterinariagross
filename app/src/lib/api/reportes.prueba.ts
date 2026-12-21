@@ -25,6 +25,8 @@ import {
   sinCostoAListado,
   quedanSinCosto,
   loQueMasPesa,
+  diasDelPeriodo,
+  mapaDelLocal,
   resumenDeMedios,
   filasDeMedios,
   mediosAListado,
@@ -461,5 +463,49 @@ describe('cómo pagan', () => {
     const l = mediosAListado(filasDeMedios(datos), 500, '2026-12-01', '2026-12-21')
     expect(l.antes?.[1]).toContain('Devuelto en el período')
     expect(l.filas).toHaveLength(5)
+  })
+})
+
+describe('cuándo hay movimiento', () => {
+  it('cuenta los días de la semana del período', () => {
+    // Lunes 14/12 al miércoles 23/12: diez días, dos lunes, martes y miércoles.
+    expect(diasDelPeriodo('2026-12-14', '2026-12-23')).toEqual([2, 2, 2, 1, 1, 1, 1])
+    expect(diasDelPeriodo('2026-12-21', '2026-12-21')).toEqual([1, 0, 0, 0, 0, 0, 0])
+    expect(diasDelPeriodo('2026-12-22', '2026-12-21')).toEqual([0, 0, 0, 0, 0, 0, 0])
+    // Un año entero: el 01/01/2026 es jueves, el jueves aparece 53 veces.
+    expect(diasDelPeriodo('2026-01-01', '2026-12-31')).toEqual([52, 52, 52, 53, 52, 52, 52])
+  })
+
+  it('promedia por día, separa canales y encuentra la franja más fuerte y la más floja', () => {
+    const filas = [
+      { canal: 'local' as const, dia: 1, hora: 9, ventas: 10, vendido: 1000 },
+      { canal: 'local' as const, dia: 1, hora: 11, ventas: 2, vendido: 400 },
+      { canal: 'local' as const, dia: 4, hora: 10, ventas: 6, vendido: 600 },
+      { canal: 'online' as const, dia: 7, hora: 20, ventas: 50, vendido: 9000 },
+    ]
+    const m = mapaDelLocal(filas, ['local'], 'ventas', '2026-12-14', '2026-12-23')
+    expect(m.dias).toEqual([1, 4])
+    expect(m.horas).toEqual([9, 10, 11])
+    expect(m.valores[0]).toEqual([5, 0, 1]) // dos lunes
+    expect(m.valores[3]).toEqual([0, 6, 0]) // un jueves
+    expect(m.mejor).toEqual({ dia: 4, hora: 10, valor: 6 })
+    // Cada hora tiene ventas en uno de los dos días: la mitad, cuenta. La 11 es la más floja.
+    expect(m.tranquila).toEqual({ hora: 11, valor: 0.5 })
+    expect(m.porDia[0]).toEqual({ dia: 1, ventas: 6, vendido: 700, ticket: 1400 / 12 })
+
+    const plata = mapaDelLocal(filas, ['local', 'online'], 'vendido', '2026-12-14', '2026-12-23')
+    expect(plata.horas).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(plata.maximo).toBe(9000)
+  })
+
+  it('sin ventas del canal, queda vacío', () => {
+    expect(mapaDelLocal([], ['local'], 'ventas', '2026-12-01', '2026-12-21').mejor).toBeNull()
+  })
+
+  it('la hora tranquila no es una franja suelta con una sola venta', () => {
+    const local = (dia: number, hora: number, ventas: number) => ({ canal: 'local' as const, dia, hora, ventas, vendido: ventas })
+    const filas = [1, 2, 3, 4].flatMap((d) => [local(d, 9, 8), local(d, 13, 2), local(d, 17, 6)]).concat(local(1, 7, 1))
+    const m = mapaDelLocal(filas, ['local'], 'ventas', '2026-12-14', '2026-12-17')
+    expect(m.tranquila?.hora).toBe(13)
   })
 })

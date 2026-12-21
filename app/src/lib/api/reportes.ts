@@ -1278,3 +1278,143 @@ export function mediosAListado(filas: FilaDeMedio[], devuelto: number, desde: st
     ],
   )
 }
+
+/*
+  ─── Cuándo hay movimiento ───
+  Ventas y plata por día de la semana y hora (función reporte_ventas_por_hora,
+  migración 20261221160000). Se muestra el promedio por día: un período de
+  diez días tiene dos lunes y un domingo, y sin promediar el lunes ganaría
+  siempre.
+*/
+
+export type CanalDeHora = 'local' | 'online' | 'mayorista'
+
+export interface VentaPorHora {
+  canal: CanalDeHora
+  /** 1 lunes … 7 domingo. */
+  dia: number
+  hora: number
+  ventas: number
+  vendido: number
+}
+
+export async function obtenerVentasPorHora(desde: string, hasta: string): Promise<VentaPorHora[]> {
+  const { data, error } = await supabase.rpc('reporte_ventas_por_hora', { p_desde: desde, p_hasta: hasta })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as VentaPorHora[]).map((h) => ({
+    ...h,
+    dia: Number(h.dia),
+    hora: Number(h.hora),
+    ventas: Number(h.ventas),
+    vendido: Number(h.vendido),
+  }))
+}
+
+/** Cuántos lunes, martes… hay en el período (índice 0 = lunes). */
+export function diasDelPeriodo(desde: string, hasta: string): number[] {
+  const cuenta = [0, 0, 0, 0, 0, 0, 0]
+  const a = Date.parse(`${desde}T00:00:00Z`)
+  const b = Date.parse(`${hasta}T00:00:00Z`)
+  if (!(a <= b)) return cuenta
+  const total = Math.round((b - a) / 86_400_000) + 1
+  // getUTCDay: 0 domingo … 6 sábado; se pasa a 0 lunes … 6 domingo.
+  const primero = (new Date(a).getUTCDay() + 6) % 7
+  for (let i = 0; i < 7; i++) cuenta[(primero + i) % 7] = Math.floor(total / 7) + (i < total % 7 ? 1 : 0)
+  return cuenta
+}
+
+export type MedidaDeHora = 'ventas' | 'vendido'
+
+export interface MapaDelLocal {
+  /** Los días con alguna venta (1 lunes … 7 domingo). */
+  dias: number[]
+  /** De la primera a la última hora con ventas. */
+  horas: number[]
+  /** Promedio por día: [día − 1][índice de hora]. */
+  valores: number[][]
+  maximo: number
+  /** Por día de la semana, promedio por día. Índice 0 = lunes. */
+  porDia: { dia: number; ventas: number; vendido: number; ticket: number | null }[]
+  /** La franja más fuerte. */
+  mejor: { dia: number; hora: number; valor: number } | null
+  /**
+    La hora más tranquila de la semana, entre las que el local vende de
+    verdad (con ventas en al menos la mitad de los días): una franja suelta
+    con una venta a las 7 no cuenta. `valor`: promedio por día.
+  */
+  tranquila: { hora: number; valor: number } | null
+}
+
+export function mapaDelLocal(
+  filas: VentaPorHora[],
+  canales: readonly CanalDeHora[],
+  medida: MedidaDeHora,
+  desde: string,
+  hasta: string,
+): MapaDelLocal {
+  const propias = filas.filter((f) => canales.includes(f.canal))
+  const cuenta = diasDelPeriodo(desde, hasta)
+  const vacio: MapaDelLocal = { dias: [], horas: [], valores: [], maximo: 0, porDia: [], mejor: null, tranquila: null }
+  if (propias.length === 0) return vacio
+  const primera = Math.min(...propias.map((f) => f.hora))
+  const ultima = Math.max(...propias.map((f) => f.hora))
+  const horas = Array.from({ length: ultima - primera + 1 }, (_, i) => primera + i)
+  const valores = Array.from({ length: 7 }, () => horas.map(() => 0))
+  const sumas = Array.from({ length: 7 }, () => ({ ventas: 0, vendido: 0 }))
+  for (const f of propias) {
+    // Un día que no está en el período no se promedia (no debería venir).
+    const veces = cuenta[f.dia - 1]
+    if (!veces) continue
+    valores[f.dia - 1][f.hora - primera] += (medida === 'ventas' ? f.ventas : f.vendido) / veces
+    sumas[f.dia - 1].ventas += f.ventas
+    sumas[f.dia - 1].vendido += f.vendido
+  }
+  const dias = [...new Set(propias.map((f) => f.dia))].filter((d) => cuenta[d - 1] > 0).sort((a, b) => a - b)
+  let mejor: MapaDelLocal['mejor'] = null
+  for (const d of dias) {
+    valores[d - 1].forEach((v, i) => {
+      if (v > 0 && (!mejor || v > mejor.valor)) mejor = { dia: d, hora: horas[i], valor: v }
+    })
+  }
+  let tranquila: MapaDelLocal['tranquila'] = null
+  horas.forEach((h, i) => {
+    const conVentas = dias.filter((d) => valores[d - 1][i] > 0).length
+    if (conVentas * 2 < dias.length) return
+    const valor = dias.reduce((s, d) => s + valores[d - 1][i], 0) / dias.length
+    if (!tranquila || valor < tranquila.valor) tranquila = { hora: h, valor }
+  })
+  const porDia = dias.map((d) => {
+    const veces = cuenta[d - 1] || 1
+    const s = sumas[d - 1]
+    return { dia: d, ventas: s.ventas / veces, vendido: s.vendido / veces, ticket: s.ventas > 0 ? s.vendido / s.ventas : null }
+  })
+  return { dias, horas, valores, maximo: Math.max(0, ...valores.flat()), porDia, mejor, tranquila }
+}
+
+const NOMBRES_DE_DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+/** El mapa en una planilla: un renglón por día, una columna por hora, y el día entero. */
+export function mapaAListado(m: MapaDelLocal, medida: MedidaDeHora, deQue: string, desde: string, hasta: string): Listado {
+  const enPlata = medida === 'vendido'
+  const columnas: Columna<number>[] = [
+    { titulo: 'Día', ancho: 12, valor: (d) => NOMBRES_DE_DIAS[d - 1] },
+    ...m.horas.map((h, i) => ({
+      titulo: `${h} a ${h + 1}`,
+      tipo: enPlata ? ('importe' as const) : ('numero' as const),
+      valor: (d: number) => (enPlata ? redondo(m.valores[d - 1][i]) : Math.round(m.valores[d - 1][i] * 10) / 10),
+    })),
+    {
+      titulo: enPlata ? 'Vendido en un día típico' : 'Ventas en un día típico',
+      tipo: enPlata ? 'importe' : 'numero',
+      valor: (d) => {
+        const p = m.porDia.find((x) => x.dia === d)
+        return p ? (enPlata ? redondo(p.vendido) : Math.round(p.ventas * 10) / 10) : null
+      },
+    },
+  ]
+  return listado(m.dias, columnas, [
+    `Cuándo hay movimiento (${deQue}), del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`,
+    `${enPlata ? 'Plata vendida' : 'Cantidad de ventas'} en un lunes típico, un martes típico…: el promedio de esos días en el período, según la hora en que se cargó la venta.`,
+    '',
+  ])
+}

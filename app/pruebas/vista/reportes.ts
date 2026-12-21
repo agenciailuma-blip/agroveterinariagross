@@ -83,6 +83,20 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
     return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, productos, depositos: [] })
   }
   if (nombre === 'reporte_ventas') return json(ventas(String(p.p_desde), String(p.p_hasta)))
+  if (nombre === 'reporte_ventas_por_hora') {
+    // Lunes a sábado de 8 a 19, con picos a la mañana y el sábado.
+    const filas = []
+    for (let dia = 1; dia <= 6; dia++) {
+      for (let hora = 8; hora <= (dia === 6 ? 13 : 19); hora++) {
+        const pico = (hora >= 9 && hora <= 11 ? 3 : 1) * (dia === 6 ? 2 : 1)
+        const ventas = pico * 4 + ((dia * 7 + hora * 3) % 5)
+        filas.push({ canal: 'local', dia, hora, ventas, vendido: ventas * 31000 })
+      }
+    }
+    filas.push({ canal: 'online', dia: 7, hora: 21, ventas: 3, vendido: 90000 })
+    filas.push({ canal: 'mayorista', dia: 2, hora: 10, ventas: 5, vendido: 1500000 })
+    return json(filas)
+  }
   if (nombre === 'reporte_medios_de_pago') {
     const m = (id: string, nombre: string, tipo: string, ventas: number, importe: number, cobrado = 0, cuotas = 0) => ({
       id, nombre, tipo, ventas, importe, en_cuotas: cuotas ? 3 : 0, importe_en_cuotas: cuotas, recibos: cobrado ? 4 : 0, cobrado,
