@@ -60,7 +60,7 @@ function ventas(desde: string, hasta: string) {
     producto_id: p.id, codigo: p.codigo, descripcion: p.nombre, categoria: p.categoria, rubro_arca_id: null,
     canal: i % 10 === 0 ? 'online' : i % 7 === 0 ? 'mayorista' : 'local', facturado: true,
     cantidad: Math.round(n * factor * ((i % 5) + 1) / 6),
-    importe: Math.round(n * factor * ((i % 5) + 1) / 6) * p.precio, neto: 0, costo: p.costo,
+    importe: Math.round(n * factor * ((i % 5) + 1) / 6) * p.precio, neto: 0, costo: i % 3 === 0 ? null : p.costo,
   })).filter((l) => l.cantidad > 0)
   const suma = (c: string) => lineas.filter((l) => l.canal === c).reduce((s, l) => s + l.importe, 0)
   return {
@@ -127,6 +127,10 @@ window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
       rol: { nombre: 'Administrador', rol_permiso: [{ permiso_clave: 'reportes.ver' }, { permiso_clave: 'clientes.ver' }] },
     }
     return json(unaSola ? perfil : [perfil])
+  }
+  // Los productos que siguen sin costo hoy (botón «Bajar los que no tienen costo»).
+  if (pathname === '/rest/v1/producto') {
+    return json(productos.map((p) => ({ id: p.id, codigo: p.codigo, nombre_interno: p.nombre })))
   }
   if (pathname.startsWith('/rest/v1/rpc/')) {
     const cuerpo = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}

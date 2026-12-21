@@ -939,3 +939,91 @@ export function noVuelvenAListado(filas: ClienteQueNoVuelve[]): Listado {
     ['Clientes que dejaron de venir', 'Compraron 3 veces o más y llevan sin venir el doble de lo habitual, y al menos 30 días.', ''],
   )
 }
+
+/*
+  ─── Los productos vendidos sin costo, para cargarlo ───
+  El margen sólo cuenta lo vendido con costo, y hoy casi nada lo tiene.
+  Pocos productos son la mayor parte de lo vendido, así que el listado va
+  del que más vendió al que menos: cargando los primeros, el margen ya
+  cubre casi todo. La planilla sale con los encabezados que Productos →
+  Importar reconoce solos (Código, Nombre, Costo); las otras columnas son
+  para orientarse y la importación no las toma.
+*/
+
+export interface VendidoSinCosto {
+  producto_id: string
+  codigo: string
+  nombre: string
+  cantidad: number
+  vendido: number
+}
+
+export function vendidosSinCosto(lineas: LineaVendida[]): VendidoSinCosto[] {
+  const porProducto = new Map<string, VendidoSinCosto>()
+  for (const l of lineas) {
+    if (l.costo !== null || !l.producto_id || !l.codigo) continue
+    const p = porProducto.get(l.producto_id) ?? {
+      producto_id: l.producto_id, codigo: l.codigo, nombre: l.descripcion, cantidad: 0, vendido: 0,
+    }
+    p.cantidad += l.cantidad
+    p.vendido += l.importe
+    porProducto.set(l.producto_id, p)
+  }
+  return [...porProducto.values()].filter((p) => p.vendido > 0).sort((a, b) => b.vendido - a.vendido)
+}
+
+/*
+  Quedan sólo los productos activos que hoy siguen sin costo: uno pudo
+  tenerlo cargado después de vender, y uno dado de baja, al importar la
+  planilla, se volvería a crear como producto nuevo. Código y nombre van
+  como están hoy en el producto, que es contra lo que compara la importación.
+*/
+export interface ProductoSinCostoHoy {
+  id: string
+  codigo: string
+  nombre_interno: string
+}
+
+export function quedanSinCosto(filas: VendidoSinCosto[], hoy: ProductoSinCostoHoy[]): VendidoSinCosto[] {
+  const porId = new Map(hoy.map((p) => [p.id, p]))
+  return filas.flatMap((f) => {
+    const p = porId.get(f.producto_id)
+    return p ? [{ ...f, codigo: p.codigo, nombre: p.nombre_interno }] : []
+  })
+}
+
+/** Se pregunta de a tandas para no armar un pedido demasiado largo. */
+export async function sinCostoHoy(filas: VendidoSinCosto[]): Promise<VendidoSinCosto[]> {
+  const hoy: ProductoSinCostoHoy[] = []
+  for (let i = 0; i < filas.length; i += 150) {
+    const ids = filas.slice(i, i + 150).map((f) => f.producto_id)
+    const { data, error } = await supabase
+      .from('producto')
+      .select('id, codigo, nombre_interno')
+      .in('id', ids)
+      .is('eliminado_en', null)
+      .or('costo.is.null,costo.lte.0')
+    if (error) throw error
+    hoy.push(...((data ?? []) as ProductoSinCostoHoy[]))
+  }
+  return quedanSinCosto(filas, hoy)
+}
+
+export function sinCostoAListado(filas: VendidoSinCosto[], desde: string, hasta: string): Listado {
+  return listado(
+    filas,
+    [
+      { titulo: 'Código', valor: (f) => f.codigo },
+      { titulo: 'Nombre', ancho: 40, valor: (f) => f.nombre },
+      { titulo: 'Costo', tipo: 'importe', valor: () => null },
+      { titulo: 'Cantidad vendida', tipo: 'numero', valor: (f) => f.cantidad },
+      { titulo: 'Vendido en el período', tipo: 'importe', valor: (f) => redondo(f.vendido) },
+    ],
+    [
+      `Productos vendidos sin costo del ${fechaCorta(desde)} al ${fechaCorta(hasta)}, el que más vendió arriba`,
+      'Completá la columna Costo: con IVA y de una sola unidad como las de «Cantidad vendida» (si se vende por kilo, el costo del kilo; no el de la bolsa).',
+      'Empezá por arriba: los primeros son los que más pesan en lo vendido. Después subila en Productos → Importar, tildando sólo el costo.',
+      '',
+    ],
+  )
+}

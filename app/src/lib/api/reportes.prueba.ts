@@ -21,7 +21,11 @@ import {
   type LineaVendida,
   type Mercaderia,
   type ProductoEnStock,
+  vendidosSinCosto,
+  sinCostoAListado,
+  quedanSinCosto,
 } from '@/lib/api/reportes'
+import { detectarEncabezado, proponerMapeo } from '@/lib/importacion/planilla'
 
 const producto = (o: Partial<ProductoEnStock>): ProductoEnStock => ({
   id: 'x', codigo: '1', nombre: 'Producto', categoria: null, rubro_arca_id: null, proveedor: null,
@@ -332,5 +336,39 @@ describe('los clientes que dejaron de venir', () => {
   it('con menos de 60 días de historia, la lista vacía no dice nada', () => {
     expect(hayHistoriaSuficiente({ hoy: '2026-12-21', primera_venta: '2026-11-25' })).toBe(false)
     expect(hayHistoriaSuficiente({ hoy: '2027-01-24', primera_venta: '2026-11-25' })).toBe(true)
+  })
+})
+
+describe('los vendidos sin costo', () => {
+  it('junta por producto, deja afuera lo que tiene costo y va del que más vendió', () => {
+    const f = vendidosSinCosto([
+      linea({ producto_id: 'a', codigo: '10', importe: 100, cantidad: 1 }),
+      linea({ producto_id: 'b', codigo: '20', importe: 500, cantidad: 2 }),
+      linea({ producto_id: 'a', codigo: '10', importe: 300, cantidad: 3, canal: 'online' }),
+      linea({ producto_id: 'c', codigo: '30', importe: 900, costo: 50 }),
+      linea({ producto_id: null, codigo: null, importe: 999 }),
+      linea({ producto_id: 'd', codigo: '40', importe: 200, cantidad: 1 }),
+      linea({ producto_id: 'd', codigo: '40', importe: -200, cantidad: -1 }),
+    ])
+    expect(f.map((x) => x.codigo)).toEqual(['20', '10'])
+    expect(f[1]).toMatchObject({ cantidad: 4, vendido: 400 })
+  })
+
+  it('quedan sólo los activos sin costo hoy, con su código y nombre de hoy', () => {
+    const vendidos = [
+      { producto_id: 'a', codigo: '10', nombre: 'Viejo', cantidad: 1, vendido: 300 },
+      { producto_id: 'b', codigo: '20', nombre: 'Dado de baja o con costo', cantidad: 1, vendido: 200 },
+    ]
+    expect(quedanSinCosto(vendidos, [{ id: 'a', codigo: '010', nombre_interno: 'Nuevo' }])).toEqual([
+      { producto_id: 'a', codigo: '010', nombre: 'Nuevo', cantidad: 1, vendido: 300 },
+    ])
+  })
+
+  it('la planilla se vuelve a importar sola: Código, Nombre y Costo, y nada más', () => {
+    const l = sinCostoAListado([{ producto_id: 'a', codigo: '10', nombre: 'Uno', cantidad: 1, vendido: 100 }], '2026-12-01', '2026-12-21')
+    const titulos = l.columnas.map((c) => c.titulo)
+    const hoja = [...(l.antes ?? []).map((t) => [t]), titulos, ...l.filas]
+    expect(detectarEncabezado(hoja)).toBe((l.antes ?? []).length)
+    expect(Object.values(proponerMapeo(titulos))).toEqual(['codigo', 'nombre_interno', 'costo', null, null])
   })
 })

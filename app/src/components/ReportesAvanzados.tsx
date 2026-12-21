@@ -22,6 +22,10 @@ import {
   duracionDelStock,
   fechaCorta,
   margen,
+  sinCostoAListado,
+  sinCostoHoy,
+  vendidosSinCosto,
+  type LineaVendida,
   margenAListado,
   masVendidos,
   mercaderiaParada,
@@ -610,6 +614,7 @@ function VentasDelPeriodo({
             {mg.cobertura === 0
               ? 'Ninguno de los productos vendidos tenía costo cargado al venderse: todavía no se puede calcular el margen.'
               : `Sólo el ${Math.round(mg.cobertura)}% de lo vendido es de productos que tenían costo cargado al venderse. El margen se calcula sobre esa parte; ${moneda.format(mg.sin_costo)} quedan afuera.`}
+            <BajarSinCosto key={`${desde}|${hasta}`} lineas={datos.lineas} desde={desde} hasta={hasta} />
           </Aviso>
         )}
 
@@ -968,6 +973,48 @@ function Dato({
 function ComparacionOpcional({ c }: { c: Comparacion | null | undefined }) {
   if (c === undefined) return null
   return c ? <Variacion c={c} className="mt-1" /> : <p className="mt-1 text-xs">&nbsp;</p>
+}
+
+/*
+  Los productos vendidos sin costo, del que más vendió al que menos, en una
+  planilla que Productos → Importar reconoce sola. Saca los que hoy ya
+  tienen costo (se cargó después de vender).
+*/
+function BajarSinCosto({ lineas, desde, hasta }: { lineas: LineaVendida[]; desde: string; hasta: string }) {
+  const [estado, setEstado] = useState<'listo' | 'bajando' | 'nada' | 'error'>('listo')
+  const bajar = async () => {
+    setEstado('bajando')
+    try {
+      const filas = await sinCostoHoy(vendidosSinCosto(lineas))
+      if (filas.length === 0) {
+        setEstado('nada')
+        return
+      }
+      await bajarListado(`productos-sin-costo-${desde}-al-${hasta}.xlsx`, sinCostoAListado(filas, desde, hasta))
+      setEstado('listo')
+    } catch {
+      setEstado('error')
+    }
+  }
+  return (
+    <span className="mt-2 block">
+      <button
+        type="button"
+        onClick={bajar}
+        disabled={estado === 'bajando'}
+        className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100 disabled:opacity-60"
+      >
+        {estado === 'bajando' ? 'Armando la planilla…' : 'Bajar los que no tienen costo'}
+      </button>
+      <span className="mt-1 block text-xs" aria-live="polite">
+        {estado === 'nada'
+          ? 'Todos los productos vendidos ya tienen costo cargado hoy: el margen se va a completar con las ventas nuevas.'
+          : estado === 'error'
+            ? 'No se pudo armar la planilla: hace falta conexión con el servidor.'
+            : 'El que más vendió, arriba. Completá el costo y subila en Productos → Importar, tildando sólo el costo.'}
+      </span>
+    </span>
+  )
 }
 
 function Aviso({ children }: { children: ReactNode }) {
