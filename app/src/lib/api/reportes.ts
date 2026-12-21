@@ -801,3 +801,140 @@ export function duracionAListado(filas: DuracionDeStock[], dias: number): Listad
     [`Para cuántos días alcanza el stock, al ritmo de venta de los últimos ${dias} días`, ''],
   )
 }
+
+/* ═══════════════════════ Las ventas día por día ═══════════════════════ */
+
+export interface VentaDelDia {
+  dia: string
+  ventas: number
+  /** Lo cobrado menos lo devuelto ese día. */
+  neto: number
+}
+
+export async function obtenerVentasPorDia(desde: string, hasta: string): Promise<VentaDelDia[]> {
+  const { data, error } = await supabase.rpc('reporte_ventas_por_dia', { p_desde: desde, p_hasta: hasta })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as VentaDelDia[]).map((d) => ({ dia: String(d.dia), ventas: n(d.ventas), neto: n(d.neto) }))
+}
+
+/*
+  Más de 31 días no entran como barras que se puedan tocar con el dedo en
+  un celular: se juntan de a 7 días corridos desde el primero del período.
+  No de lunes a domingo: así el período anterior se agrupa igual y cada
+  barra se compara con un tramo del mismo largo (la última puede ser más
+  corta, en los dos).
+*/
+export const DIAS_SIN_AGRUPAR = 31
+
+export interface BarraDeVentas {
+  /** Primer día del tramo. */
+  desde: string
+  hasta: string
+  ventas: number
+  neto: number
+}
+
+/** `agrupar`: lo decide el período elegido, y el anterior se agrupa igual aunque tenga otro largo. */
+export function barrasDeVentas(dias: VentaDelDia[], agrupar = dias.length > DIAS_SIN_AGRUPAR): BarraDeVentas[] {
+  if (!agrupar) {
+    return dias.map((d) => ({ desde: d.dia, hasta: d.dia, ventas: d.ventas, neto: d.neto }))
+  }
+  const barras: BarraDeVentas[] = []
+  dias.forEach((d, i) => {
+    const ultima = barras.at(-1)
+    if (!ultima || i % 7 === 0) barras.push({ desde: d.dia, hasta: d.dia, ventas: d.ventas, neto: d.neto })
+    else {
+      ultima.hasta = d.dia
+      ultima.ventas += d.ventas
+      ultima.neto += d.neto
+    }
+  })
+  return barras
+}
+
+/* ═══════════════════════ Los clientes que dejaron de venir ═══════════════════════ */
+
+export interface FrecuenciaDeCliente {
+  cliente_id: string
+  nombre: string
+  telefono: string | null
+  mayorista: boolean
+  /** Días distintos en que compró: dos tickets el mismo día son una visita. */
+  visitas: number
+  primera: string
+  ultima: string
+  total: number
+}
+
+export interface FrecuenciaDeClientes {
+  hoy: string
+  primera_venta: string | null
+  clientes: FrecuenciaDeCliente[]
+}
+
+export async function obtenerFrecuenciaDeClientes(): Promise<FrecuenciaDeClientes> {
+  const { data, error } = await supabase.rpc('reporte_clientes_frecuencia')
+  if (error) throw new Error(error.message)
+  const f = data as FrecuenciaDeClientes
+  return {
+    hoy: String(f.hoy),
+    primera_venta: f.primera_venta ? String(f.primera_venta) : null,
+    clientes: f.clientes.map((c) => ({ ...c, mayorista: !!c.mayorista, visitas: n(c.visitas), total: n(c.total) })),
+  }
+}
+
+/** El criterio elegido el 21/12. */
+export const CRITERIO_NO_VUELVE = { visitas: 3, veces: 2, minimo: 30 } as const
+
+export interface ClienteQueNoVuelve extends FrecuenciaDeCliente {
+  /** Cada cuántos días venía, en promedio. */
+  cada: number
+  /** Días desde la última compra. */
+  sin_venir: number
+}
+
+/*
+  Quién dejó de venir: cliente con nombre que compró en 3 días distintos
+  o más y lleva sin comprar más del doble de lo que suele tardar en
+  volver, y al menos 30 días. Uno que viene cada 10 días aparece a los
+  30; uno que viene cada 25, a los 50.
+
+  El que más compró, arriba: es el que más se extraña.
+*/
+export function clientesQueNoVuelven(f: FrecuenciaDeClientes, criterio = CRITERIO_NO_VUELVE): ClienteQueNoVuelve[] {
+  const filas: ClienteQueNoVuelve[] = []
+  for (const c of f.clientes) {
+    if (c.visitas < criterio.visitas) continue
+    const cada = diasEntre(c.primera, c.ultima) / (c.visitas - 1)
+    const sin_venir = diasEntre(c.ultima, f.hoy)
+    if (sin_venir < criterio.minimo || sin_venir <= cada * criterio.veces) continue
+    filas.push({ ...c, cada, sin_venir })
+  }
+  return filas.sort((a, b) => b.total - a.total)
+}
+
+/*
+  Cuántos días de historia hacen falta para que alguien pueda aparecer:
+  tres visitas y después el mínimo sin venir. Antes de eso la lista vacía
+  no quiere decir que todos vuelvan, y la pantalla lo dice.
+*/
+export function hayHistoriaSuficiente(f: Pick<FrecuenciaDeClientes, 'hoy' | 'primera_venta'>): boolean {
+  return f.primera_venta !== null && diasEntre(f.primera_venta, f.hoy) >= 60
+}
+
+export function noVuelvenAListado(filas: ClienteQueNoVuelve[]): Listado {
+  return listado(
+    filas,
+    [
+      { titulo: 'Cliente', ancho: 40, valor: (c) => c.nombre },
+      { titulo: 'Mayorista', valor: (c) => (c.mayorista ? 'Sí' : '') },
+      { titulo: 'Teléfono', ancho: 18, valor: (c) => c.telefono },
+      { titulo: 'Última compra', tipo: 'fecha', valor: (c) => c.ultima },
+      { titulo: 'Venía cada (días)', tipo: 'numero', valor: (c) => Math.round(c.cada) },
+      { titulo: 'Días sin venir', tipo: 'numero', valor: (c) => c.sin_venir },
+      { titulo: 'Veces que vino', tipo: 'numero', valor: (c) => c.visitas },
+      { titulo: 'Compró en total', tipo: 'importe', valor: (c) => redondo(c.total) },
+    ],
+    ['Clientes que dejaron de venir', 'Compraron 3 veces o más y llevan sin venir el doble de lo habitual, y al menos 30 días.', ''],
+  )
+}

@@ -4,7 +4,15 @@ import { hoyEnObera, sumarDias } from '@/lib/api/cheques'
 import { comparar, type Comparacion } from '@/lib/api/metricas'
 import {
   anteriorCompleto,
+  barrasDeVentas,
+  clientesQueNoVuelven,
+  DIAS_SIN_AGRUPAR,
   CORTES_DE_MARGEN,
+  CRITERIO_NO_VUELVE,
+  hayHistoriaSuficiente,
+  noVuelvenAListado,
+  obtenerFrecuenciaDeClientes,
+  obtenerVentasPorDia,
   CORTES_DE_STOCK,
   DIAS_DE_RITMO,
   DIAS_PARADA,
@@ -36,8 +44,11 @@ import {
   type DuracionDeStock,
   type Mercaderia,
   type Periodo,
+  type BarraDeVentas,
+  type ClienteQueNoVuelve,
   type VentasDeCanal,
 } from '@/lib/api/reportes'
+import { useAuth } from '@/auth/AuthProvider'
 import Variacion from '@/components/Variacion'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import Paginador from '@/components/Paginador'
@@ -504,6 +515,8 @@ function VentasDelPeriodo({
             comparacion={compararCon(contra, total.ticket, (c) => totalDelPeriodo(c).ticket)}
           />
         </div>
+        {/* La clave vuelve a cero la barra tocada al cambiar de período. */}
+        <GraficoDeVentas key={`${desde}|${hasta}`} desde={desde} hasta={hasta} anterior={contra?.estado === 'listo' ? contra : null} />
       </section>
 
       {/* ─── Por canal: el local, la tienda online y el mayorista ─── */}
@@ -648,7 +661,245 @@ function VentasDelPeriodo({
           </>
         )}
       </section>
+
+      <ClientesQueNoVuelven />
     </>
+  )
+}
+
+/* ─── Las ventas día por día ─── */
+
+const DIAS_DE_LA_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+function nombreDeBarra(b: BarraDeVentas): string {
+  if (b.desde !== b.hasta) return `Del ${fechaCorta(b.desde).slice(0, 5)} al ${fechaCorta(b.hasta).slice(0, 5)}`
+  const d = DIAS_DE_LA_SEMANA[new Date(`${b.desde}T00:00:00Z`).getUTCDay()]
+  return `${d[0].toUpperCase()}${d.slice(1)} ${fechaCorta(b.desde).slice(0, 5)}`
+}
+
+/*
+  Barras con lo vendido cada día (o cada semana, si el período es largo)
+  y una línea con el período anterior, alineado día con día. Tocar una
+  barra muestra el día y el importe abajo: en el teléfono no hay «pasar
+  el mouse por encima».
+*/
+function GraficoDeVentas({
+  desde,
+  hasta,
+  anterior,
+}: {
+  desde: string
+  hasta: string
+  anterior: { desde: string; hasta: string } | null
+}) {
+  // La base no arma más de 800 días de a uno (más de dos años).
+  const largo = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000
+  const actual = useQuery({
+    queryKey: ['reporte-ventas-dia', desde, hasta],
+    queryFn: () => obtenerVentasPorDia(desde, hasta),
+    enabled: largo <= 800,
+  })
+  const previo = useQuery({
+    queryKey: ['reporte-ventas-dia', anterior?.desde, anterior?.hasta],
+    queryFn: () => obtenerVentasPorDia(anterior!.desde, anterior!.hasta),
+    enabled: anterior !== null,
+  })
+  const [elegida, setElegida] = useState<number | null>(null)
+
+  const barras = useMemo(() => (actual.data ? barrasDeVentas(actual.data) : []), [actual.data])
+  const agrupar = (actual.data?.length ?? 0) > DIAS_SIN_AGRUPAR
+  const antes = useMemo(
+    () => (anterior && previo.data ? barrasDeVentas(previo.data, agrupar) : []),
+    [anterior, previo.data, agrupar],
+  )
+
+  if (largo > 800) return <p className="text-xs text-piedra-500">El gráfico se arma para períodos de hasta dos años.</p>
+  if (actual.isPending) return <p className="text-sm text-piedra-400">Armando el gráfico…</p>
+  if (actual.isError) return <NoSePudo e={actual.error} que="las ventas de cada día" />
+  if (barras.length < 2) {
+    return <p className="text-xs text-piedra-500">Elegí un período de más de un día para ver el gráfico.</p>
+  }
+
+  const ANCHO = 600
+  const ALTO = 160
+  const tope = Math.max(1, ...barras.map((b) => b.neto), ...antes.map((b) => b.neto))
+  const paso = ANCHO / barras.length
+  const y = (v: number) => ALTO - (Math.max(0, v) / tope) * (ALTO - 6)
+  const linea = antes
+    .slice(0, barras.length)
+    .map((b, i) => `${(i + 0.5) * paso},${y(b.neto)}`)
+    .join(' ')
+  const sel = elegida !== null && elegida < barras.length ? barras[elegida] : null
+  const porSemana = barras[0].desde !== barras[0].hasta || barras.some((b) => b.desde !== b.hasta)
+
+  return (
+    <div className={`${tarjeta} space-y-2 p-4`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-piedra-500">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm bg-marca-600" />
+          {porSemana ? 'Vendido cada 7 días' : 'Vendido cada día'}
+        </span>
+        {linea && (
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="inline-block h-0.5 w-4 bg-piedra-600" />
+            Período anterior
+          </span>
+        )}
+        <span className="ml-auto tabular-nums">Máx. {moneda.format(tope)}</span>
+      </div>
+      <svg
+        viewBox={`0 0 ${ANCHO} ${ALTO}`}
+        preserveAspectRatio="none"
+        className="h-40 w-full"
+        role="img"
+        aria-label={`Lo vendido ${porSemana ? 'cada semana' : 'cada día'} del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`}
+      >
+        {barras.map((b, i) => (
+          <g key={b.desde} onClick={() => setElegida(elegida === i ? null : i)} className="cursor-pointer">
+            {/* Todo el alto se puede tocar, aunque la barra sea baja. */}
+            <rect x={i * paso} y={0} width={paso} height={ALTO} fill="transparent" />
+            <rect
+              x={i * paso + paso * 0.15}
+              y={y(b.neto)}
+              width={paso * 0.7}
+              height={ALTO - y(b.neto)}
+              className={elegida === i ? 'fill-marca-800' : 'fill-marca-600'}
+            />
+          </g>
+        ))}
+        {linea && (
+          <polyline
+            points={linea}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            className="pointer-events-none text-piedra-600"
+          />
+        )}
+      </svg>
+      <div className="flex justify-between text-xs text-piedra-500">
+        <span>{fechaCorta(barras[0].desde).slice(0, 5)}</span>
+        <span>{fechaCorta(barras.at(-1)!.hasta).slice(0, 5)}</span>
+      </div>
+      <p className="text-xs text-piedra-600" aria-live="polite">
+        {sel ? (
+          <>
+            <span className="font-medium text-tinta">{nombreDeBarra(sel)}:</span> {moneda.format(sel.neto)} ·{' '}
+            {sel.ventas === 1 ? '1 venta' : `${numero.format(sel.ventas)} ventas`}
+            {antes[elegida!] && <> · período anterior {moneda.format(antes[elegida!].neto)}</>}
+          </>
+        ) : (
+          `Tocá una barra para ver ${porSemana ? 'esos 7 días' : 'el día'}.`
+        )}
+      </p>
+    </div>
+  )
+}
+
+/* ─── Los clientes que dejaron de venir ─── */
+
+/*
+  La lista para llamarlos (pedido del 21/12). No depende del período de
+  arriba: mira toda la historia. Muestra teléfonos, así que además de
+  reportes pide ver clientes; sin ese permiso la sección no aparece.
+*/
+function ClientesQueNoVuelven() {
+  const { tienePermiso } = useAuth()
+  const puede = tienePermiso('clientes.ver')
+  const datos = useQuery({ queryKey: ['reporte-clientes-frecuencia'], queryFn: obtenerFrecuenciaDeClientes, enabled: puede })
+  const filas = useMemo(() => (datos.data ? clientesQueNoVuelven(datos.data) : []), [datos.data])
+  const orden = useOrden('reporte-clientes-no-vuelven', filas, {
+    cliente: (c) => c.nombre,
+    ultima: (c) => c.ultima,
+    cada: (c) => c.cada,
+    sin_venir: (c) => c.sin_venir,
+    total: (c) => c.total,
+  })
+  const enPantalla = usePaginaEnPantalla('reporte-clientes-no-vuelven', orden.filas, [orden.orden])
+
+  if (!puede) return null
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Clientes que dejaron de venir"
+        detalle={`Compraron ${CRITERIO_NO_VUELVE.visitas} veces o más y hace rato que no vuelven. Mira todas las ventas, no sólo el período de arriba.`}
+        bajar={filas.length > 0 ? () => bajarListado(`clientes-que-dejaron-de-venir-${datos.data!.hoy}.xlsx`, noVuelvenAListado(orden.filas)) : undefined}
+      />
+      {datos.isPending ? (
+        <p className="text-sm text-piedra-400">Buscando…</p>
+      ) : datos.isError ? (
+        <NoSePudo e={datos.error} que="los clientes" />
+      ) : filas.length === 0 ? (
+        <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>
+          {hayHistoriaSuficiente(datos.data)
+            ? 'Ningún cliente dejó de venir: todos volvieron dentro de lo que suelen tardar.'
+            : `Todavía hay poca historia: las ventas se cargan desde el ${datos.data.primera_venta ? fechaCorta(datos.data.primera_venta) : '—'}. Los clientes empiezan a aparecer cuando pasen unos dos meses.`}
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-piedra-500">
+            Aparece quien lleva sin comprar más del doble de lo que suele tardar en volver, y al menos{' '}
+            {CRITERIO_NO_VUELVE.minimo} días. El que más compró, arriba.
+          </p>
+          <div className={`${tarjeta} overflow-hidden`}>
+            <table className="w-full table-auto text-sm">
+              <thead>
+                <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                  <EncabezadoOrdenable columna="cliente" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Cliente</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ultima" orden={orden} className="hidden px-3 py-2.5 font-medium whitespace-nowrap sm:table-cell sm:px-4">Última compra</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="cada" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap md:table-cell md:px-4">Venía cada</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="sin_venir" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Sin venir</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="total" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Compró</EncabezadoOrdenable>
+                </tr>
+              </thead>
+              <tbody>
+                {enPantalla.filas.map((c) => (
+                  <FilaNoVuelve key={c.cliente_id} c={c} />
+                ))}
+              </tbody>
+            </table>
+            <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function FilaNoVuelve({ c }: { c: ClienteQueNoVuelve }) {
+  const tel = c.telefono?.trim()
+  return (
+    <tr className="border-b border-borde last:border-0 align-top">
+      <td className="w-full min-w-0 px-3 py-2.5 text-tinta sm:px-4">
+        <span className="break-words">
+          {c.nombre}
+          {c.mayorista && <span className="ml-1.5 text-xs text-piedra-500">mayorista</span>}
+        </span>
+        {/* En el teléfono se toca para llamar; en la PC del mostrador un enlace así no hace nada. */}
+        {tel && (
+          <>
+            <a href={`tel:${tel.replace(/[^\d+]/g, '')}`} className="block text-xs text-marca-700 underline-offset-2 hover:underline sm:hidden">
+              {tel}
+            </a>
+            <span className="hidden text-xs text-piedra-600 select-all sm:block">{tel}</span>
+          </>
+        )}
+        <span className="block text-xs text-piedra-500 sm:hidden">
+          Última compra {fechaCorta(c.ultima)} · venía cada {Math.round(c.cada)} días · compró {moneda.format(c.total)}
+        </span>
+      </td>
+      <td className="hidden px-3 py-2.5 whitespace-nowrap text-piedra-700 sm:table-cell sm:px-4">{fechaCorta(c.ultima)}</td>
+      <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 md:table-cell md:px-4">
+        {Math.round(c.cada)} días
+      </td>
+      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums font-medium text-amber-700 sm:px-4">{c.sin_venir} días</td>
+      <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+        {moneda.format(c.total)}
+      </td>
+    </tr>
   )
 }
 

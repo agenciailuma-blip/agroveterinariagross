@@ -83,6 +83,30 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
     return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, productos, depositos: [] })
   }
   if (nombre === 'reporte_ventas') return json(ventas(String(p.p_desde), String(p.p_hasta)))
+  if (nombre === 'reporte_ventas_por_dia') {
+    const filas = []
+    for (let t = Date.parse(String(p.p_desde)); t <= Date.parse(String(p.p_hasta)); t += 86_400_000) {
+      const dia = new Date(t).toISOString().slice(0, 10)
+      const dow = new Date(t).getUTCDay()
+      const hay = dia >= PRIMERA_VENTA && dia <= HOY
+      const base = dow === 0 ? 0 : dow === 6 ? 2_100_000 : 4_000_000 + ((t / 86_400_000) % 7) * 350_000
+      filas.push({ dia, ventas: hay ? Math.round(base / 40_000) : 0, neto: hay ? Math.round(base * (dia >= '2026-12-01' ? 1.12 : 1)) : 0 })
+    }
+    return json(filas)
+  }
+  if (nombre === 'reporte_clientes_frecuencia') {
+    const clientes = Array.from({ length: 64 }, (_, i) => ({
+      cliente_id: `c${i}`,
+      nombre: i === 0 ? 'Establecimiento ganadero Los Lapachos de la Costa del Uruguay S.R.L.' : `Cliente ${i}`,
+      telefono: i % 4 === 0 ? null : `3755 41-${String(1000 + i * 37).slice(0, 4)}`,
+      mayorista: i % 5 === 0,
+      visitas: 3 + (i % 6),
+      primera: '2026-10-01',
+      ultima: `2026-${i % 3 === 0 ? '12-15' : '10-2' + (i % 9)}`,
+      total: 150_000 + i * 43_000,
+    }))
+    return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, clientes })
+  }
   return json(null)
 }
 
@@ -100,7 +124,7 @@ window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
       nombre: 'Vista de prueba',
       email: 'vista@ejemplo.com',
       activo: true,
-      rol: { nombre: 'Administrador', rol_permiso: [{ permiso_clave: 'reportes.ver' }] },
+      rol: { nombre: 'Administrador', rol_permiso: [{ permiso_clave: 'reportes.ver' }, { permiso_clave: 'clientes.ver' }] },
     }
     return json(unaSola ? perfil : [perfil])
   }

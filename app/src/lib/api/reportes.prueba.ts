@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   anteriorCompleto,
+  barrasDeVentas,
+  clientesQueNoVuelven,
+  hayHistoriaSuficiente,
+  type FrecuenciaDeCliente,
   diasQuieto,
   duracionDelStock,
   periodoAnterior,
@@ -261,5 +265,59 @@ describe('cuánto dura el stock', () => {
     )
     expect(r.filas[0]).toMatchObject({ id: 'z', codigo: '77', nombre: 'Vacuna agotada', cantidad: 0, alcanza: 0, vendido: 4 })
     expect(r.filas).toHaveLength(2)
+  })
+})
+
+describe('las ventas día por día', () => {
+  const dia = (d: string, neto = 10) => ({ dia: d, ventas: 1, neto })
+  const corridos = (n: number) => Array.from({ length: n }, (_, i) => dia(new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)))
+  it('hasta 31 días, una barra por día', () => {
+    expect(barrasDeVentas(corridos(31))).toHaveLength(31)
+  })
+  it('más de 31 días se juntan de a 7 desde el primero', () => {
+    const b = barrasDeVentas(corridos(74))
+    expect(b).toHaveLength(11)
+    expect(b[0]).toMatchObject({ desde: '2026-01-01', hasta: '2026-01-07', neto: 70, ventas: 7 })
+    expect(b[1]).toMatchObject({ desde: '2026-01-08', hasta: '2026-01-14' })
+    expect(b.at(-1)).toMatchObject({ desde: '2026-03-12', hasta: '2026-03-15', neto: 40 })
+    expect(b.reduce((s, x) => s + x.neto, 0)).toBe(740)
+  })
+  it('el período anterior se agrupa como el elegido, aunque sea más largo', () => {
+    expect(barrasDeVentas(corridos(34), false)).toHaveLength(34)
+    expect(barrasDeVentas(corridos(20), true)).toHaveLength(3)
+  })
+})
+
+describe('los clientes que dejaron de venir', () => {
+  const cliente = (o: Partial<FrecuenciaDeCliente>): FrecuenciaDeCliente => ({
+    cliente_id: 'c', nombre: 'Cliente', telefono: null, mayorista: false,
+    visitas: 3, primera: '2026-10-01', ultima: '2026-10-21', total: 100, ...o,
+  })
+  const datos = (clientes: FrecuenciaDeCliente[]) => ({ hoy: '2026-12-21', primera_venta: '2026-09-01', clientes })
+
+  it('venía cada 10 días: aparece a los 30 sin venir, no antes', () => {
+    // 3 visitas del 1 al 21/10: cada 10 días.
+    expect(clientesQueNoVuelven(datos([cliente({ ultima: '2026-11-21', primera: '2026-11-01' })]))).toHaveLength(1)
+    expect(clientesQueNoVuelven(datos([cliente({ ultima: '2026-11-22', primera: '2026-11-02' })]))).toHaveLength(0)
+  })
+  it('venía cada 25 días: tiene que pasar el doble, más de 50', () => {
+    // 3 visitas en 50 días: cada 25.
+    expect(clientesQueNoVuelven(datos([cliente({ primera: '2026-09-11', ultima: '2026-10-31' })]))).toHaveLength(1) // 51 sin venir
+    expect(clientesQueNoVuelven(datos([cliente({ primera: '2026-09-12', ultima: '2026-11-01' })]))).toHaveLength(0) // 50
+  })
+  it('con menos de 3 visitas no se juzga, y el que más compró va primero', () => {
+    const r = clientesQueNoVuelven(
+      datos([
+        cliente({ cliente_id: 'a', visitas: 2, ultima: '2026-09-10' }),
+        cliente({ cliente_id: 'b', total: 50 }),
+        cliente({ cliente_id: 'c', total: 900 }),
+      ]),
+    )
+    expect(r.map((c) => c.cliente_id)).toEqual(['c', 'b'])
+    expect(r[0]).toMatchObject({ cada: 10, sin_venir: 61 })
+  })
+  it('con menos de 60 días de historia, la lista vacía no dice nada', () => {
+    expect(hayHistoriaSuficiente({ hoy: '2026-12-21', primera_venta: '2026-11-25' })).toBe(false)
+    expect(hayHistoriaSuficiente({ hoy: '2027-01-24', primera_venta: '2026-11-25' })).toBe(true)
   })
 })

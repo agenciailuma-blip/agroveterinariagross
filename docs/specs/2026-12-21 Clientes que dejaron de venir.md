@@ -1,6 +1,6 @@
 ---
 tags: [spec, reportes]
-estado: propuesta, espera OK
+estado: programada en la 0.36.0 (21/12), migración aplicada
 pedido: 2026-12-21
 ---
 
