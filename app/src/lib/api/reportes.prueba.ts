@@ -24,6 +24,9 @@ import {
   vendidosSinCosto,
   sinCostoAListado,
   quedanSinCosto,
+  loQueMasPesa,
+  stockParaReponer,
+  resumenDePeso,
 } from '@/lib/api/reportes'
 import { detectarEncabezado, proponerMapeo } from '@/lib/importacion/planilla'
 
@@ -370,5 +373,50 @@ describe('los vendidos sin costo', () => {
     const hoja = [...(l.antes ?? []).map((t) => [t]), titulos, ...l.filas]
     expect(detectarEncabezado(hoja)).toBe((l.antes ?? []).length)
     expect(Object.values(proponerMapeo(titulos))).toEqual(['codigo', 'nombre_interno', 'costo', null, null])
+  })
+})
+
+describe('lo que más pesa (80/20)', () => {
+  const v = (producto_id: string, importe: number) => linea({ producto_id, codigo: producto_id, descripcion: producto_id, importe })
+
+  it('corta en los que llegan al 80 %, al 95 % y el resto; el que cruza el corte queda arriba', () => {
+    const f = loQueMasPesa([v('a', 500), v('b', 250), v('c', 100), v('d', 100), v('e', 50)])
+    expect(f.map((x) => [x.producto_id, x.grupo])).toEqual([
+      // c empieza en 75 %: todavía es de los que mandan, aunque termine en 85 %.
+      ['a', 'mandan'], ['b', 'mandan'], ['c', 'mandan'], ['d', 'medio'], ['e', 'poco'],
+    ])
+    expect(f[2].acumulado).toBe(85)
+    expect(f.at(-1)!.acumulado).toBe(100)
+    expect(resumenDePeso(f).map((r) => [r.grupo, r.productos, r.parte])).toEqual([
+      ['mandan', 3, 85], ['medio', 1, 10], ['poco', 1, 5],
+    ])
+  })
+
+  it('resta devoluciones, junta canales y deja afuera lo sin producto y lo que no suma', () => {
+    const f = loQueMasPesa([
+      v('a', 300), { ...v('a', 100), canal: 'online' }, v('a', -100),
+      v('b', 100), v('b', -100),
+      linea({ producto_id: null, codigo: null, descripcion: 'Flete', importe: 9000 }),
+    ])
+    expect(f).toHaveLength(1)
+    expect(f[0]).toMatchObject({ producto_id: 'a', vendido: 300, parte: 100, grupo: 'mandan' })
+  })
+
+  it('sin ventas, nada', () => {
+    expect(loQueMasPesa([])).toEqual([])
+  })
+})
+
+describe('el stock para reponer', () => {
+  it('el suelto cuenta los envases cerrados, y el dado de baja no es faltante', () => {
+    const stock = new Map([['bolsa', 3], ['kilo', 0], ['viejo', 0], ['otro', 0]])
+    const r = stockParaReponer(stock, [
+      { id: 'kilo', envase_id: 'bolsa', cantidad_por_envase: 15, eliminado_en: null },
+      { id: 'viejo', envase_id: null, cantidad_por_envase: null, eliminado_en: '2026-12-10T00:00:00Z' },
+      { id: 'otro', envase_id: null, cantidad_por_envase: null, eliminado_en: null },
+    ])
+    expect(r.get('kilo')).toBe(45)
+    expect(r.get('viejo')).toBe('baja')
+    expect(r.get('otro')).toBe(0)
   })
 })

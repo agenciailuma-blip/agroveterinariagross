@@ -22,6 +22,16 @@ import {
   duracionDelStock,
   fechaCorta,
   margen,
+  loQueMasPesa,
+  resumenDePeso,
+  stockDeHoy,
+  pesoAListado,
+  obtenerDatosDeReposicion,
+  stockParaReponer,
+  GRUPOS_DE_PESO,
+  CORTES_DE_PESO,
+  type GrupoDePeso,
+  type ProductoConPeso,
   sinCostoAListado,
   sinCostoHoy,
   vendidosSinCosto,
@@ -667,9 +677,189 @@ function VentasDelPeriodo({
         )}
       </section>
 
+      <LoQueMasPesa lineas={datos.lineas} desde={desde} hasta={hasta} />
+
       <ClientesQueNoVuelven />
     </>
   )
+}
+
+/* ─── Lo que más pesa (el 80/20) ─── */
+
+/*
+  Pocos productos hacen la mayor parte de lo vendido: ésos no pueden
+  faltar. Se cruza con el stock de hoy para avisar si alguno ya no hay.
+  Los que casi no se venden son los candidatos a no volver a comprar.
+*/
+function LoQueMasPesa({ lineas, desde, hasta }: { lineas: LineaVendida[]; desde: string; hasta: string }) {
+  const [grupo, setGrupo] = useState<GrupoDePeso>('mandan')
+  // La misma consulta que la pestaña Mercadería: ya suele estar guardada.
+  const mercaderia = useQuery({ queryKey: ['reporte-mercaderia'], queryFn: obtenerMercaderia })
+  const deHoy = useMemo(() => (mercaderia.data ? stockDeHoy(mercaderia.data) : null), [mercaderia.data])
+
+  const todas = useMemo(() => loQueMasPesa(lineas), [lineas])
+  // Los que la mercadería da sin stock: puede ser un suelto o uno dado de baja.
+  const sinStock = useMemo(
+    () => (deHoy ? todas.filter((f) => (deHoy.get(f.producto_id) ?? 0) <= 0).map((f) => f.producto_id) : []),
+    [todas, deHoy],
+  )
+  const reposicion = useQuery({
+    queryKey: ['reporte-reposicion', sinStock],
+    queryFn: () => obtenerDatosDeReposicion(sinStock),
+    enabled: sinStock.length > 0,
+  })
+  const stock = useMemo(
+    () => (deHoy && (sinStock.length === 0 || reposicion.data) ? stockParaReponer(deHoy, reposicion.data ?? []) : null),
+    [deHoy, sinStock, reposicion.data],
+  )
+  const resumen = useMemo(() => resumenDePeso(todas), [todas])
+  const filas = useMemo(() => todas.filter((f) => f.grupo === grupo), [todas, grupo])
+  const faltan = stock
+    ? todas.filter((f) => {
+        const st = stock.get(f.producto_id) ?? 0
+        return f.grupo === 'mandan' && st !== 'baja' && st <= 0
+      })
+    : []
+  const numeroDeStock = (f: ProductoConPeso) => {
+    const st = stock?.get(f.producto_id) ?? 0
+    // Vacío: la tabla lo deja al final en los dos sentidos.
+    return st === 'baja' ? null : st
+  }
+
+  const orden = useOrden('reporte-lo-que-mas-pesa', filas, {
+    producto: (f) => f.nombre,
+    vendido: (f) => f.vendido,
+    parte: (f) => f.parte,
+    stock: numeroDeStock,
+  }, [stock])
+  const enPantalla = usePaginaEnPantalla('reporte-lo-que-mas-pesa', orden.filas, [grupo, orden.orden, desde, hasta])
+  const stockDe = (f: ProductoConPeso) => (stock ? (stock.get(f.producto_id) ?? 0) : null)
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Lo que más pesa"
+        detalle="Los pocos productos que hacen la mayor parte de lo vendido"
+        bajar={todas.length ? () => bajarListado(`lo-que-mas-pesa-${desde}-al-${hasta}.xlsx`, pesoAListado(todas, stock, desde, hasta)) : undefined}
+      />
+
+      {todas.length === 0 ? (
+        <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Sin ventas de productos en el período.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {resumen.map((r) => (
+              <Dato
+                key={r.grupo}
+                titulo={GRUPOS_DE_PESO[r.grupo]}
+                valor={r.productos === 1 ? '1 producto' : `${numero.format(r.productos)} productos`}
+                detalle={`${Math.round(r.parte)}% de lo vendido`}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-piedra-500">
+            Los que mandan llegan al {CORTES_DE_PESO.mandan}% de lo vendido y no pueden faltar. Los que casi no se venden suman
+            el último {100 - CORTES_DE_PESO.medio}%: son candidatos a no volver a comprar, pero mirá un período largo (3 meses o
+            más) y la temporada antes de decidir.
+          </p>
+
+          {mercaderia.isPending || reposicion.isLoading ? (
+            <p className="text-sm text-piedra-400">Buscando el stock de hoy…</p>
+          ) : mercaderia.isError || reposicion.isError ? (
+            <NoSePudo e={mercaderia.error ?? reposicion.error} que="el stock de hoy" />
+          ) : (
+            faltan.length > 0 && (
+              <Aviso>
+                {faltan.length === 1
+                  ? `1 de los que mandan no tiene stock hoy: ${faltan[0].nombre}.`
+                  : `${numero.format(faltan.length)} de los que mandan no tienen stock hoy: ${faltan
+                      .slice(0, MAXIMO_EN_EL_AVISO)
+                      .map((f) => f.nombre)
+                      .join(', ')}${
+                      faltan.length > MAXIMO_EN_EL_AVISO
+                        ? ` y ${numero.format(faltan.length - MAXIMO_EN_EL_AVISO)} más (ordená la tabla por «Stock hoy»)`
+                        : ''
+                    }.`}
+              </Aviso>
+            )
+          )}
+
+          <Pildoras
+            opciones={(Object.keys(GRUPOS_DE_PESO) as GrupoDePeso[]).map((g) => [g, GRUPOS_DE_PESO[g]] as const)}
+            elegida={grupo}
+            elegir={setGrupo}
+          />
+
+          {filas.length === 0 ? (
+            <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Ningún producto en este grupo.</p>
+          ) : (
+            <div className={`${tarjeta} overflow-hidden`}>
+              <table className="w-full table-auto text-sm">
+                <thead>
+                  <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                    <EncabezadoOrdenable columna="producto" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Producto</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="parte" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">% de lo vendido</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="stock" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Stock hoy</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="vendido" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Vendido</EncabezadoOrdenable>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enPantalla.filas.map((f) => {
+                    const st = stockDe(f)
+                    return (
+                      <tr key={f.producto_id} className="border-b border-borde last:border-0 align-top">
+                        <td className="w-full min-w-0 px-3 py-2.5 text-tinta sm:px-4">
+                          <span className="break-words">
+                            {f.nombre}
+                            {f.codigo && <span className="block text-xs text-piedra-400">{f.codigo}</span>}
+                            {/* En el teléfono no entran las columnas: van debajo del nombre. */}
+                            <span className="block text-xs text-piedra-500 sm:hidden">
+                              {porcentajeCorto(f.parte)} de lo vendido
+                              {st !== null && (
+                                <>
+                                  {' · '}
+                                  {st === 'baja' ? 'dado de baja' : st <= 0 ? <span className="font-medium text-red-700">sin stock</span> : `stock ${numero.format(st)}`}
+                                </>
+                              )}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                          {porcentajeCorto(f.parte)}
+                        </td>
+                        <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums sm:table-cell sm:px-4">
+                          {st === null ? (
+                            '—'
+                          ) : st === 'baja' ? (
+                            <span className="text-piedra-500">Dado de baja</span>
+                          ) : st <= 0 ? (
+                            <span className="font-medium text-red-700">Sin stock</span>
+                          ) : (
+                            <span className="text-piedra-700">{numero.format(st)}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:px-4">{moneda.format(f.vendido)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** Más que esto no se lee en un aviso: el resto, ordenando la tabla. */
+const MAXIMO_EN_EL_AVISO = 10
+
+/** «12,3%», o «menos de 0,1%» para los que casi no se venden. */
+function porcentajeCorto(p: number): string {
+  if (p > 0 && p < 0.1) return 'menos de 0,1%'
+  return `${(Math.round(p * 10) / 10).toLocaleString('es-AR')}%`
 }
 
 /* ─── Las ventas día por día ─── */

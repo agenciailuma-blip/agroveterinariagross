@@ -1027,3 +1027,146 @@ export function sinCostoAListado(filas: VendidoSinCosto[], desde: string, hasta:
     ],
   )
 }
+
+/*
+  ─── Lo que más pesa (el 80/20) ───
+  Pocos productos hacen la mayor parte de lo vendido. Se ordenan del que
+  más vendió al que menos y se cortan en tres grupos por lo acumulado:
+  los que llegan al 80 % («los que mandan», no pueden faltar), los que
+  llevan del 80 al 95 % y el resto («casi no se venden»: candidatos a no
+  volver a comprar). Un producto entra en el grupo donde empieza: el que
+  cruza el 80 % todavía es de los que mandan.
+  Sólo productos del catálogo: un renglón sin producto (un concepto suelto)
+  no se repone. Las devoluciones ya vienen restadas en las líneas.
+*/
+
+export type GrupoDePeso = 'mandan' | 'medio' | 'poco'
+
+export const CORTES_DE_PESO = { mandan: 80, medio: 95 } as const
+
+export const GRUPOS_DE_PESO: Record<GrupoDePeso, string> = {
+  mandan: 'Los que mandan',
+  medio: 'Los del medio',
+  poco: 'Casi no se venden',
+}
+
+export interface ProductoConPeso {
+  producto_id: string
+  codigo: string | null
+  nombre: string
+  cantidad: number
+  vendido: number
+  /** Parte de lo vendido, en %. */
+  parte: number
+  /** Lo acumulado hasta este producto inclusive, en %. */
+  acumulado: number
+  grupo: GrupoDePeso
+}
+
+export function loQueMasPesa(lineas: LineaVendida[]): ProductoConPeso[] {
+  const porProducto = new Map<string, { codigo: string | null; nombre: string; cantidad: number; vendido: number }>()
+  for (const l of lineas) {
+    if (!l.producto_id) continue
+    const p = porProducto.get(l.producto_id) ?? { codigo: l.codigo, nombre: l.descripcion, cantidad: 0, vendido: 0 }
+    p.cantidad += l.cantidad
+    p.vendido += l.importe
+    porProducto.set(l.producto_id, p)
+  }
+  const vendidos = [...porProducto.entries()]
+    .filter(([, p]) => p.vendido > 0)
+    .sort((a, b) => b[1].vendido - a[1].vendido || a[1].nombre.localeCompare(b[1].nombre, 'es'))
+  const total = vendidos.reduce((s, [, p]) => s + p.vendido, 0)
+  let antes = 0
+  return vendidos.map(([producto_id, p]) => {
+    const parte = (p.vendido / total) * 100
+    const grupo: GrupoDePeso = antes < CORTES_DE_PESO.mandan ? 'mandan' : antes < CORTES_DE_PESO.medio ? 'medio' : 'poco'
+    antes += parte
+    return { producto_id, ...p, parte, acumulado: Math.min(antes, 100), grupo }
+  })
+}
+
+export interface ResumenDePeso {
+  grupo: GrupoDePeso
+  productos: number
+  vendido: number
+  parte: number
+}
+
+export function resumenDePeso(filas: ProductoConPeso[]): ResumenDePeso[] {
+  return (Object.keys(GRUPOS_DE_PESO) as GrupoDePeso[]).map((grupo) => {
+    const del = filas.filter((f) => f.grupo === grupo)
+    return {
+      grupo,
+      productos: del.length,
+      vendido: del.reduce((s, f) => s + f.vendido, 0),
+      parte: del.reduce((s, f) => s + f.parte, 0),
+    }
+  })
+}
+
+/** El stock de hoy de cada producto; el que no está en la mercadería tiene 0. */
+export function stockDeHoy(m: Mercaderia): Map<string, number> {
+  return new Map(m.productos.map((p) => [p.id, p.cantidad]))
+}
+
+export function pesoAListado(filas: ProductoConPeso[], stock: Map<string, number | 'baja'> | null, desde: string, hasta: string): Listado {
+  return listado(
+    filas,
+    [
+      { titulo: 'Código', valor: (f) => f.codigo },
+      { titulo: 'Producto', ancho: 40, valor: (f) => f.nombre },
+      { titulo: 'Grupo', ancho: 18, valor: (f) => GRUPOS_DE_PESO[f.grupo] },
+      { titulo: 'Cantidad vendida', tipo: 'numero', valor: (f) => f.cantidad },
+      { titulo: 'Vendido', tipo: 'importe', valor: (f) => redondo(f.vendido) },
+      { titulo: 'Parte %', tipo: 'numero', valor: (f) => Math.round(f.parte * 100) / 100 },
+      { titulo: 'Acumulado %', tipo: 'numero', valor: (f) => Math.round(f.acumulado * 10) / 10 },
+      ...(stock ? [{ titulo: 'Stock hoy', tipo: 'numero', valor: (f: ProductoConPeso) => { const st = stock.get(f.producto_id) ?? 0; return st === 'baja' ? 'Dado de baja' : st } } as Columna<ProductoConPeso>] : []),
+    ],
+    [
+      `Lo que más pesa en lo vendido, del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`,
+      `Los que mandan llegan al ${CORTES_DE_PESO.mandan} % de lo vendido; los del medio, al ${CORTES_DE_PESO.medio} %. Devoluciones ya restadas.`,
+      '',
+    ],
+  )
+}
+
+/*
+  Antes de avisar que un producto que manda «no tiene stock» hay que mirar
+  dos cosas que la mercadería no dice:
+  · el suelto (el kilo, la pastilla) sale de un envase cerrado: su propio
+    stock suele estar en 0 aunque haya bolsas. Cuenta lo suyo más lo que
+    queda en los envases cerrados por lo que trae cada uno;
+  · un producto dado de baja no se repone: no es un faltante.
+  Se pregunta sólo por los que la mercadería da sin stock, de a tandas.
+*/
+export interface DatoDeReposicion {
+  id: string
+  envase_id: string | null
+  cantidad_por_envase: number | null
+  eliminado_en: string | null
+}
+
+export async function obtenerDatosDeReposicion(ids: string[]): Promise<DatoDeReposicion[]> {
+  const datos: DatoDeReposicion[] = []
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase
+      .from('producto')
+      .select('id, envase_id, cantidad_por_envase, eliminado_en')
+      .in('id', ids.slice(i, i + 150))
+    if (error) throw error
+    datos.push(...((data ?? []) as DatoDeReposicion[]))
+  }
+  return datos
+}
+
+/** El stock para reponer: con los envases cerrados de los sueltos, y 'baja' para los dados de baja. */
+export function stockParaReponer(stock: Map<string, number>, datos: DatoDeReposicion[]): Map<string, number | 'baja'> {
+  const r = new Map<string, number | 'baja'>(stock)
+  for (const d of datos) {
+    if (d.eliminado_en) r.set(d.id, 'baja')
+    else if (d.envase_id && d.cantidad_por_envase) {
+      r.set(d.id, (stock.get(d.id) ?? 0) + Math.max(0, stock.get(d.envase_id) ?? 0) * d.cantidad_por_envase)
+    }
+  }
+  return r
+}
