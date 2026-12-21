@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ReporteMercaderia, ReporteVentas } from '@/components/ReportesAvanzados'
+import { ReporteEquipo } from '@/components/ReporteEquipo'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   obtenerMetricasDeVenta,
@@ -55,21 +56,28 @@ import Variacion from '@/components/Variacion'
   ventas por canal y por rubro de ARCA, margen), en
   `components/ReportesAvanzados.tsx`. La pestaña va en la dirección
   —`?ver=ventas`— para que volver atrás deje donde se estaba.
+
+  Equipo (21/12) son las estadísticas de cada vendedor, en
+  `components/ReporteEquipo.tsx`. Pide además «Ver todas las ventas»:
+  un vendedor no ve los números de sus compañeros. La base lo frena igual.
 */
-type Pestana = 'resumen' | 'mercaderia' | 'ventas'
+type Pestana = 'resumen' | 'mercaderia' | 'ventas' | 'equipo'
 
 const PESTANAS: [Pestana, string][] = [
   ['resumen', 'Resumen'],
   ['mercaderia', 'Mercadería'],
   ['ventas', 'Ventas'],
+  ['equipo', 'Equipo'],
 ]
 
 export default function Reportes() {
   const { tienePermiso } = useAuth()
   const [params, setParams] = useSearchParams()
   const avanzados = tienePermiso('reportes.ver')
+  const equipo = avanzados && tienePermiso('ventas.ver_todas')
+  const visibles = PESTANAS.filter(([p]) => p !== 'equipo' || equipo)
   const pedida = params.get('ver') as Pestana | null
-  const pestana: Pestana = avanzados && pedida && PESTANAS.some(([p]) => p === pedida) ? pedida : 'resumen'
+  const pestana: Pestana = avanzados && pedida && visibles.some(([p]) => p === pedida) ? pedida : 'resumen'
 
   return (
     <div className="space-y-6">
@@ -82,7 +90,7 @@ export default function Reportes() {
 
       {avanzados && (
         <div role="tablist" className="flex flex-wrap gap-1 border-b border-borde">
-          {PESTANAS.map(([p, texto]) => (
+          {visibles.map(([p, texto]) => (
             <button
               key={p}
               role="tab"
@@ -104,6 +112,8 @@ export default function Reportes() {
         <ReporteMercaderia />
       ) : pestana === 'ventas' ? (
         <ReporteVentas />
+      ) : pestana === 'equipo' ? (
+        <ReporteEquipo />
       ) : (
         <>
           <Ventas />
