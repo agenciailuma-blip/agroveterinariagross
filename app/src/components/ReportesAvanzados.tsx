@@ -26,6 +26,9 @@ import {
   resumenDePeso,
   stockDeHoy,
   pesoAListado,
+  obtenerProductosJuntos,
+  paresQueVanJuntos,
+  juntosAListado,
   obtenerVentasPorHora,
   mapaDelLocal,
   mapaAListado,
@@ -692,6 +695,8 @@ function VentasDelPeriodo({
 
       <LoQueMasPesa lineas={datos.lineas} desde={desde} hasta={hasta} />
 
+      <SeCompranJuntos desde={desde} hasta={hasta} />
+
       <ClientesQueNoVuelven />
     </>
   )
@@ -1003,6 +1008,120 @@ function ComoPagan({ desde, hasta }: { desde: string; hasta: string }) {
 /** «62%», sin dividir por cero. */
 function porcentajeDe(parte: number, total: number): string {
   return porcentajeCorto(total > 0 ? (parte / total) * 100 : 0)
+}
+
+/* ─── Productos que se compran juntos ─── */
+
+/*
+  Los pares que salen en la misma venta bastante más que por casualidad:
+  sirven para ponerlos cerca en el mostrador, ofrecer el segundo cuando
+  llevan el primero, o armar un combo.
+*/
+function SeCompranJuntos({ desde, hasta }: { desde: string; hasta: string }) {
+  const [busca, setBusca] = useState('')
+  const datos = useQuery({
+    queryKey: ['reporte-productos-juntos', desde, hasta],
+    queryFn: () => obtenerProductosJuntos(desde, hasta),
+  })
+  const todos = useMemo(() => (datos.data ? paresQueVanJuntos(datos.data) : []), [datos.data])
+  const filas = useMemo(() => {
+    const b = busca.trim().toLowerCase()
+    if (!b) return todos
+    return todos.filter((p) =>
+      [p.cuando.nombre, p.cuando.codigo, p.tambien.nombre, p.tambien.codigo].some((x) => x?.toLowerCase().includes(b)),
+    )
+  }, [todos, busca])
+  const orden = useOrden('reporte-se-compran-juntos', filas, {
+    cuando: (p) => p.cuando.nombre,
+    tambien: (p) => p.tambien.nombre,
+    juntos: (p) => p.juntos,
+    parte: (p) => p.parte,
+  })
+  const enPantalla = usePaginaEnPantalla('reporte-se-compran-juntos', orden.filas, [busca, orden.orden, desde, hasta])
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Se compran juntos"
+        detalle="Productos que salen en la misma venta bastante más que por casualidad. Sin el mayorista."
+        bajar={todos.length ? () => bajarListado(`se-compran-juntos-${desde}-al-${hasta}.xlsx`, juntosAListado(todos, desde, hasta)) : undefined}
+      />
+      {datos.isPending ? (
+        <p className="text-sm text-piedra-400">Buscando las ventas…</p>
+      ) : datos.isError ? (
+        <NoSePudo e={datos.error} que="los productos que se compran juntos" />
+      ) : todos.length === 0 ? (
+        <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>
+          No hay productos que se lleven juntos 3 veces o más en el período. Probá con un período más largo.
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-piedra-500">
+            Sirven para ponerlos cerca, ofrecer el segundo cuando llevan el primero, o armar un combo. El primero es el que menos
+            se vende de los dos; «También lo llevan»: de cada 10 ventas con el primero, cuántas llevan el segundo.
+          </p>
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar un producto"
+            aria-label="Buscar un producto"
+            className={`${campoDeFiltro} w-full sm:w-72`}
+          />
+          {filas.length === 0 ? (
+            <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Ningún par con ese producto.</p>
+          ) : (
+            <div className={`${tarjeta} overflow-hidden`}>
+              <table className="w-full table-auto text-sm">
+                <thead>
+                  <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                    <EncabezadoOrdenable columna="cuando" orden={orden} className="w-1/2 px-3 py-2.5 font-medium sm:px-4">Cuando llevan</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="tambien" orden={orden} className="hidden w-1/2 px-3 py-2.5 font-medium sm:table-cell sm:px-4">También llevan</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="juntos" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Veces juntos</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="parte" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">También lo llevan</EncabezadoOrdenable>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enPantalla.filas.map((p) => (
+                    <tr key={p.clave} className="border-b border-borde last:border-0 align-top">
+                      <td className="min-w-0 px-3 py-2.5 text-tinta sm:px-4">
+                        <span className="break-words">
+                          {p.cuando.nombre}
+                          {p.cuando.codigo && <span className="block text-xs text-piedra-400">{p.cuando.codigo}</span>}
+                        </span>
+                        {/* En el teléfono no entra la otra columna: va debajo. */}
+                        <span className="mt-1 block break-words text-xs text-piedra-600 sm:hidden">
+                          también: <span className="text-tinta">{p.tambien.nombre}</span> · {numero.format(p.juntos)} veces juntos
+                        </span>
+                      </td>
+                      <td className="hidden min-w-0 px-3 py-2.5 text-tinta sm:table-cell sm:px-4">
+                        <span className="break-words">
+                          {p.tambien.nombre}
+                          {p.tambien.codigo && <span className="block text-xs text-piedra-400">{p.tambien.codigo}</span>}
+                        </span>
+                      </td>
+                      <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                        {numero.format(p.juntos)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-tinta sm:px-4">
+                        {deCada10(p.parte)} de 10
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** «6,5 de 10»: un decimal sólo si hace falta. */
+function deCada10(parte: number): string {
+  return (Math.round(parte) / 10).toLocaleString('es-AR', { maximumFractionDigits: 1 })
 }
 
 /* ─── Lo que más pesa (el 80/20) ─── */

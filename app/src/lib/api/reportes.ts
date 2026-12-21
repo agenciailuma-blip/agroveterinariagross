@@ -1418,3 +1418,99 @@ export function mapaAListado(m: MapaDelLocal, medida: MedidaDeHora, deQue: strin
     '',
   ])
 }
+
+/*
+  ─── Productos que se compran juntos ───
+  Los pares de productos que salen en la misma venta (función
+  reporte_productos_juntos, migración 20261221170000). Hay productos
+  genéricos («Atención», «Accesorios varios») que salen con todo: para que
+  no tapen lo interesante, sólo quedan los pares que se llevan juntos bastante
+  más que por casualidad.
+*/
+
+export interface ParVendido {
+  a_id: string
+  a_codigo: string | null
+  a_nombre: string
+  ventas_a: number
+  b_id: string
+  b_codigo: string | null
+  b_nombre: string
+  ventas_b: number
+  juntos: number
+}
+
+export interface ProductosJuntos {
+  /** Ventas del período (sin el mayorista). */
+  ventas: number
+  pares: ParVendido[]
+}
+
+export async function obtenerProductosJuntos(desde: string, hasta: string): Promise<ProductosJuntos> {
+  const { data, error } = await supabase.rpc('reporte_productos_juntos', { p_desde: desde, p_hasta: hasta })
+  if (error) throw new Error(error.message)
+  const d = data as ProductosJuntos
+  return {
+    ventas: Number(d.ventas),
+    pares: d.pares.map((p) => ({ ...p, ventas_a: Number(p.ventas_a), ventas_b: Number(p.ventas_b), juntos: Number(p.juntos) })),
+  }
+}
+
+/**
+  Cuántas veces más que por casualidad tiene que salir un par para
+  mostrarse: 2 es «el doble de lo que daría el azar».
+*/
+export const VECES_MAS_QUE_EL_AZAR = 2
+
+export interface ParJunto {
+  clave: string
+  /** El que se vende menos de los dos: «cuando llevan esto…». */
+  cuando: { id: string; codigo: string | null; nombre: string; ventas: number }
+  /** «…también llevan esto». */
+  tambien: { id: string; codigo: string | null; nombre: string; ventas: number }
+  juntos: number
+  /** De cada 100 ventas con `cuando`, cuántas llevan también `tambien`. */
+  parte: number
+  /** Cuántas veces más que por casualidad. */
+  veces: number
+}
+
+export function paresQueVanJuntos(d: ProductosJuntos): ParJunto[] {
+  if (d.ventas <= 0) return []
+  return d.pares
+    .map((p) => {
+      const a = { id: p.a_id, codigo: p.a_codigo, nombre: p.a_nombre, ventas: p.ventas_a }
+      const b = { id: p.b_id, codigo: p.b_codigo, nombre: p.b_nombre, ventas: p.ventas_b }
+      const [cuando, tambien] = a.ventas <= b.ventas ? [a, b] : [b, a]
+      return {
+        clave: `${p.a_id}|${p.b_id}`,
+        cuando,
+        tambien,
+        juntos: p.juntos,
+        parte: cuando.ventas > 0 ? (p.juntos / cuando.ventas) * 100 : 0,
+        veces: a.ventas > 0 && b.ventas > 0 ? (p.juntos * d.ventas) / (a.ventas * b.ventas) : 0,
+      }
+    })
+    .filter((p) => p.veces >= VECES_MAS_QUE_EL_AZAR)
+    .sort((x, y) => y.juntos - x.juntos || y.parte - x.parte || x.cuando.nombre.localeCompare(y.cuando.nombre, 'es'))
+}
+
+export function juntosAListado(pares: ParJunto[], desde: string, hasta: string): Listado {
+  return listado(
+    pares,
+    [
+      { titulo: 'Código', valor: (p) => p.cuando.codigo },
+      { titulo: 'Cuando llevan', ancho: 40, valor: (p) => p.cuando.nombre },
+      { titulo: 'Código', valor: (p) => p.tambien.codigo },
+      { titulo: 'También llevan', ancho: 40, valor: (p) => p.tambien.nombre },
+      { titulo: 'Veces juntos', tipo: 'numero', valor: (p) => p.juntos },
+      { titulo: '% que también lo lleva', tipo: 'numero', valor: (p) => Math.round(p.parte) },
+      { titulo: 'Veces más que por casualidad', tipo: 'numero', valor: (p) => Math.round(p.veces * 10) / 10 },
+    ],
+    [
+      `Productos que se compran juntos, del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`,
+      `Pares que salieron en la misma venta 3 veces o más y al menos ${VECES_MAS_QUE_EL_AZAR} veces más que por casualidad. Sin el mayorista.`,
+      '',
+    ],
+  )
+}

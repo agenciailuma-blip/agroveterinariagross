@@ -25,6 +25,8 @@ import {
   sinCostoAListado,
   quedanSinCosto,
   loQueMasPesa,
+  paresQueVanJuntos,
+  juntosAListado,
   diasDelPeriodo,
   mapaDelLocal,
   resumenDeMedios,
@@ -507,5 +509,34 @@ describe('cuándo hay movimiento', () => {
     const filas = [1, 2, 3, 4].flatMap((d) => [local(d, 9, 8), local(d, 13, 2), local(d, 17, 6)]).concat(local(1, 7, 1))
     const m = mapaDelLocal(filas, ['local'], 'ventas', '2026-12-14', '2026-12-17')
     expect(m.tranquila?.hora).toBe(13)
+  })
+})
+
+describe('productos que se compran juntos', () => {
+  const par = (a: string, ventas_a: number, b: string, ventas_b: number, juntos: number) => ({
+    a_id: a, a_codigo: null, a_nombre: a, ventas_a, b_id: b, b_codigo: null, b_nombre: b, ventas_b, juntos,
+  })
+
+  it('pone primero al que se vende menos y saca los que van juntos por casualidad', () => {
+    const r = paresQueVanJuntos({
+      ventas: 1000,
+      pares: [
+        // Vacuna con antirrábica: 26 de 40, mucho más que el azar.
+        par('Quíntuple', 100, 'Antirrábica', 40, 26),
+        // Un genérico que sale con todo: 19 juntos, pero el azar daría 86.
+        par('Atención', 290, 'Accesorios', 300, 19),
+        par('Aguja', 30, 'Jeringa', 25, 13),
+      ],
+    })
+    expect(r.map((p) => p.cuando.nombre)).toEqual(['Antirrábica', 'Jeringa'])
+    expect(r[0].tambien.nombre).toBe('Quíntuple')
+    expect(r[0].parte).toBe(65)
+    expect(r[0].veces).toBeCloseTo(6.5)
+  })
+
+  it('sin ventas queda vacío, y el Excel lleva todos', () => {
+    expect(paresQueVanJuntos({ ventas: 0, pares: [par('a', 1, 'b', 1, 3)] })).toEqual([])
+    const r = paresQueVanJuntos({ ventas: 100, pares: [par('a', 5, 'b', 6, 3), par('c', 4, 'd', 4, 3)] })
+    expect(juntosAListado(r, '2026-12-01', '2026-12-21').filas).toHaveLength(2)
   })
 })

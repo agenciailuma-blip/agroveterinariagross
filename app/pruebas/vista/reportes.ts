@@ -97,6 +97,20 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
     filas.push({ canal: 'mayorista', dia: 2, hora: 10, ventas: 5, vendido: 1500000 })
     return json(filas)
   }
+  if (nombre === 'reporte_productos_juntos') {
+    const par = (a: string, va: number, b: string, vb: number, juntos: number) => ({
+      a_id: a, a_codigo: String(1000 + a.length), a_nombre: a, ventas_a: va,
+      b_id: b, b_codigo: String(2000 + b.length), b_nombre: b, ventas_b: vb, juntos,
+    })
+    const pares = [
+      par('Vacuna quíntuple', 100, 'Vacuna antirrábica', 40, 26),
+      par('Aguja descartable', 30, 'Jeringa de 10 con un nombre bastante largo para ver cómo se parte', 25, 13),
+      par('Champú dermatológico 500', 25, 'Prednisolona 20 mg', 60, 10),
+      par('Atención', 290, 'Accesorios varios', 300, 19),
+    ]
+    for (let i = 0; i < 60; i++) pares.push(par(`Producto de prueba ${i}`, 12 + (i % 7), `Otro producto ${i}`, 20 + (i % 5), 3 + (i % 4)))
+    return json({ ventas: 3400, pares })
+  }
   if (nombre === 'reporte_medios_de_pago') {
     const m = (id: string, nombre: string, tipo: string, ventas: number, importe: number, cobrado = 0, cuotas = 0) => ({
       id, nombre, tipo, ventas, importe, en_cuotas: cuotas ? 3 : 0, importe_en_cuotas: cuotas, recibos: cobrado ? 4 : 0, cobrado,
