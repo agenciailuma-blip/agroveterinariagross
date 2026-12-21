@@ -83,6 +83,24 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
     return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, productos, depositos: [] })
   }
   if (nombre === 'reporte_ventas') return json(ventas(String(p.p_desde), String(p.p_hasta)))
+  if (nombre === 'reporte_medios_de_pago') {
+    const m = (id: string, nombre: string, tipo: string, ventas: number, importe: number, cobrado = 0, cuotas = 0) => ({
+      id, nombre, tipo, ventas, importe, en_cuotas: cuotas ? 3 : 0, importe_en_cuotas: cuotas, recibos: cobrado ? 4 : 0, cobrado,
+    })
+    return json({
+      devuelto: 12000,
+      medios: [
+        m('e', 'Efectivo', 'efectivo', 900, 21500000, 1800000),
+        m('d', 'Tarjeta de débito', 'tarjeta_debito', 400, 14200000, 350000),
+        m('c', 'Cuenta corriente con un nombre de medio bastante largo', 'cuenta_corriente', 90, 18750000),
+        m('q', 'QR', 'transferencia', 300, 8100000),
+        m('t', 'Tarjeta de crédito', 'tarjeta_credito', 80, 4300000, 0, 950000),
+        m('r', 'Transferencia', 'transferencia', 70, 2600000, 3100000),
+        m('f', 'Fiado', 'fiado', 4, 180000),
+        m('h', 'Cheque', 'cheque', 1, 250000, 1200000),
+      ],
+    })
+  }
   if (nombre === 'reporte_ventas_por_dia') {
     const filas = []
     for (let t = Date.parse(String(p.p_desde)); t <= Date.parse(String(p.p_hasta)); t += 86_400_000) {

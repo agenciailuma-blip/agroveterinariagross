@@ -26,6 +26,10 @@ import {
   resumenDePeso,
   stockDeHoy,
   pesoAListado,
+  obtenerMediosDePago,
+  resumenDeMedios,
+  filasDeMedios,
+  mediosAListado,
   obtenerDatosDeReposicion,
   stockParaReponer,
   GRUPOS_DE_PESO,
@@ -677,11 +681,139 @@ function VentasDelPeriodo({
         )}
       </section>
 
+      <ComoPagan desde={desde} hasta={hasta} />
+
       <LoQueMasPesa lineas={datos.lineas} desde={desde} hasta={hasta} />
 
       <ClientesQueNoVuelven />
     </>
   )
+}
+
+/* ─── Cómo pagan ─── */
+
+/*
+  Cuánto entró por cada medio. Lo vendido a cuenta corriente o fiado no
+  entró: va aparte, igual que lo que se cobró después con recibo.
+*/
+function ComoPagan({ desde, hasta }: { desde: string; hasta: string }) {
+  const datos = useQuery({
+    queryKey: ['reporte-medios-de-pago', desde, hasta],
+    queryFn: () => obtenerMediosDePago(desde, hasta),
+  })
+  const filas = useMemo(() => (datos.data ? filasDeMedios(datos.data) : []), [datos.data])
+  const resumen = datos.data ? resumenDeMedios(datos.data) : null
+  const orden = useOrden('reporte-como-pagan', filas, {
+    medio: (f) => f.nombre,
+    ventas: (f) => f.ventas,
+    vendido: (f) => f.importe,
+    cobrado: (f) => f.cobrado,
+  })
+  const mayor = Math.max(0, ...filas.map((f) => f.parte))
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Cómo pagan"
+        detalle="Cuánto entró por cada medio de pago"
+        bajar={
+          filas.length && datos.data
+            ? () => bajarListado(`como-pagan-${desde}-al-${hasta}.xlsx`, mediosAListado(filas, datos.data!.devuelto, desde, hasta))
+            : undefined
+        }
+      />
+      {datos.isPending ? (
+        <p className="text-sm text-piedra-400">Buscando los pagos…</p>
+      ) : datos.isError ? (
+        <NoSePudo e={datos.error} que="los pagos" />
+      ) : filas.length === 0 || !resumen ? (
+        <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Sin pagos en el período.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Dato
+              titulo="Entró al vender"
+              valor={moneda.format(resumen.entro)}
+              detalle={`${porcentajeDe(resumen.entro, resumen.vendido)} de lo vendido`}
+            />
+            <Dato titulo="Cobrado después" valor={moneda.format(resumen.cobrado)} detalle="lo que entró con recibo" />
+            <Dato titulo="Entró en total" valor={moneda.format(resumen.entro + resumen.cobrado)} detalle="al vender más lo cobrado después" />
+            <Dato
+              titulo="Quedó a cuenta"
+              valor={moneda.format(resumen.a_cuenta)}
+              detalle={`${porcentajeDe(resumen.a_cuenta, resumen.vendido)} · cuenta corriente y fiado`}
+            />
+          </div>
+          <p className="text-xs text-piedra-500">
+            {resumen.a_cuenta >= resumen.cobrado
+              ? `Se fió ${moneda.format(resumen.a_cuenta - resumen.cobrado)} más de lo que se cobró de las cuentas.`
+              : `Se cobró de las cuentas ${moneda.format(resumen.cobrado - resumen.a_cuenta)} más de lo que se fió.`}{' '}
+            Lo cobrado después puede ser de ventas de antes del período. En la tabla, «Vendido» es lo que se pagó con cada medio al
+            vender, y «Cobrado después», con qué medio pagaron las cuentas.
+          </p>
+          {(resumen.en_cuotas > 0 || datos.data.devuelto > 0) && (
+            <p className="text-xs text-piedra-500">
+              {resumen.en_cuotas > 0 &&
+                `${resumen.en_cuotas === 1 ? '1 venta pagada' : `${numero.format(resumen.en_cuotas)} ventas pagadas`} en cuotas, por ${moneda.format(resumen.importe_en_cuotas)}. `}
+              {datos.data.devuelto > 0 && `Se devolvieron ${moneda.format(datos.data.devuelto)} en el período; no se sabe con qué medio.`}
+            </p>
+          )}
+
+          <div className={`${tarjeta} overflow-hidden`}>
+            <table className="w-full table-auto text-sm">
+              <thead>
+                <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                  <EncabezadoOrdenable columna="medio" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Medio de pago</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ventas" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Ventas</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="cobrado" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Cobrado después</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="vendido" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Vendido</EncabezadoOrdenable>
+                </tr>
+              </thead>
+              <tbody>
+                {orden.filas.map((f) => (
+                  <tr key={f.id} className="border-b border-borde last:border-0 align-top">
+                    <td className="w-full min-w-0 px-3 py-2.5 text-tinta sm:px-4">
+                      <span className="break-words">
+                        {f.nombre}
+                        {f.a_cuenta && <span className="ml-1.5 text-xs text-piedra-400">se cobra después</span>}
+                      </span>
+                      {/* La barra: su parte de lo vendido, contra el medio más usado. */}
+                      <span className="mt-1 block h-1.5 rounded-full bg-piedra-100" aria-hidden>
+                        <span
+                          className={`block h-1.5 rounded-full ${f.a_cuenta ? 'bg-piedra-300' : 'bg-marca-500'}`}
+                          style={{ width: `${mayor > 0 ? (f.parte / mayor) * 100 : 0}%` }}
+                        />
+                      </span>
+                      <span className="mt-0.5 block text-xs text-piedra-500">
+                        {porcentajeCorto(f.parte)} de lo vendido
+                        <span className="sm:hidden">
+                          {f.ventas > 0 && ` · ${f.ventas === 1 ? '1 venta' : `${numero.format(f.ventas)} ventas`}`}
+                          {f.cobrado > 0 && ` · ${moneda.format(f.cobrado)} cobrado después`}
+                        </span>
+                        {f.importe_en_cuotas > 0 && ` · ${moneda.format(f.importe_en_cuotas)} en cuotas`}
+                      </span>
+                    </td>
+                    <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                      {numero.format(f.ventas)}
+                    </td>
+                    <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                      {f.cobrado > 0 ? moneda.format(f.cobrado) : '—'}
+                    </td>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-tinta sm:px-4">{moneda.format(f.importe)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** «62%», sin dividir por cero. */
+function porcentajeDe(parte: number, total: number): string {
+  return porcentajeCorto(total > 0 ? (parte / total) * 100 : 0)
 }
 
 /* ─── Lo que más pesa (el 80/20) ─── */

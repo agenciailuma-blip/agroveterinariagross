@@ -25,6 +25,9 @@ import {
   sinCostoAListado,
   quedanSinCosto,
   loQueMasPesa,
+  resumenDeMedios,
+  filasDeMedios,
+  mediosAListado,
   stockParaReponer,
   resumenDePeso,
 } from '@/lib/api/reportes'
@@ -418,5 +421,45 @@ describe('el stock para reponer', () => {
     expect(r.get('kilo')).toBe(45)
     expect(r.get('viejo')).toBe('baja')
     expect(r.get('otro')).toBe(0)
+  })
+})
+
+describe('cómo pagan', () => {
+  const medio = (o: Partial<import('@/lib/api/reportes').MedioDelPeriodo>) => ({
+    id: 'x', nombre: 'X', tipo: 'efectivo', ventas: 1, importe: 0, en_cuotas: 0, importe_en_cuotas: 0, recibos: 0, cobrado: 0, ...o,
+  })
+  const datos = {
+    devuelto: 500,
+    medios: [
+      medio({ id: 'e', nombre: 'Efectivo', importe: 600, cobrado: 100 }),
+      medio({ id: 'c', nombre: 'Cuenta corriente', tipo: 'cuenta_corriente', importe: 300 }),
+      medio({ id: 'f', nombre: 'Fiado', tipo: 'fiado', importe: 50 }),
+      medio({ id: 't', nombre: 'Tarjeta de crédito', tipo: 'tarjeta_credito', importe: 50, en_cuotas: 1, importe_en_cuotas: 40 }),
+      medio({ id: 'r', nombre: 'Transferencia', tipo: 'transferencia', ventas: 0, importe: 0, cobrado: 200 }),
+    ],
+  }
+
+  it('separa lo que entró en el momento de lo que quedó a cuenta, y suma lo cobrado con recibo', () => {
+    expect(resumenDeMedios(datos)).toEqual({
+      vendido: 1000, entro: 650, a_cuenta: 350, cobrado: 300, en_cuotas: 1, importe_en_cuotas: 40,
+    })
+  })
+
+  it('cada medio con su parte de lo vendido, del que más al que menos', () => {
+    const f = filasDeMedios(datos)
+    expect(f.map((x) => x.id)).toEqual(['e', 'c', 'f', 't', 'r'])
+    expect(f[0].parte).toBe(60)
+    expect(f[1].a_cuenta).toBe(true)
+    expect(f.at(-1)!.parte).toBe(0)
+  })
+
+  it('sin ventas no divide por cero', () => {
+    expect(filasDeMedios({ devuelto: 0, medios: [medio({ importe: 0, cobrado: 10 })] })[0].parte).toBe(0)
+  })
+
+  it('el Excel avisa lo devuelto sin medio', () => {
+    const l = mediosAListado(filasDeMedios(datos), 500, '2026-12-01', '2026-12-21')
+    expect(l.antes?.[1]).toContain('Devuelto en el período')
+    expect(l.filas).toHaveLength(5)
   })
 })

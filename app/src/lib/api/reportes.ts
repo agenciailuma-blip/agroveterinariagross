@@ -1170,3 +1170,111 @@ export function stockParaReponer(stock: Map<string, number>, datos: DatoDeReposi
   }
   return r
 }
+
+/*
+  ─── Cómo pagan ───
+  Cuánto entró por cada medio de pago (función reporte_medios_de_pago,
+  migración 20261221150000). Lo vendido a cuenta corriente o fiado no es
+  plata que entró: va aparte, y lo que se cobró después con recibo, también.
+*/
+
+export interface MedioDelPeriodo {
+  id: string
+  nombre: string
+  tipo: string
+  ventas: number
+  importe: number
+  en_cuotas: number
+  importe_en_cuotas: number
+  recibos: number
+  cobrado: number
+}
+
+export interface MediosDePago {
+  medios: MedioDelPeriodo[]
+  devuelto: number
+}
+
+export async function obtenerMediosDePago(desde: string, hasta: string): Promise<MediosDePago> {
+  const { data, error } = await supabase.rpc('reporte_medios_de_pago', { p_desde: desde, p_hasta: hasta })
+  if (error) throw new Error(error.message)
+  const d = data as MediosDePago
+  return {
+    medios: d.medios.map((m) => ({
+      ...m,
+      ventas: Number(m.ventas),
+      importe: Number(m.importe),
+      en_cuotas: Number(m.en_cuotas),
+      importe_en_cuotas: Number(m.importe_en_cuotas),
+      recibos: Number(m.recibos),
+      cobrado: Number(m.cobrado),
+    })),
+    devuelto: Number(d.devuelto),
+  }
+}
+
+/** Los medios que no son plata que entra: se cobran después. */
+export const TIPOS_A_CUENTA = ['cuenta_corriente', 'fiado']
+
+export const esACuenta = (m: { tipo: string }) => TIPOS_A_CUENTA.includes(m.tipo)
+
+export interface ResumenDeMedios {
+  /** Pagos de las ventas, todos los medios. */
+  vendido: number
+  /** Lo que entró en el momento de la venta. */
+  entro: number
+  /** Lo que quedó a cuenta corriente o fiado. */
+  a_cuenta: number
+  /** Lo que entró con recibo (cobros de cuenta corriente, en general). */
+  cobrado: number
+  en_cuotas: number
+  importe_en_cuotas: number
+}
+
+export function resumenDeMedios(m: MediosDePago): ResumenDeMedios {
+  const r: ResumenDeMedios = { vendido: 0, entro: 0, a_cuenta: 0, cobrado: 0, en_cuotas: 0, importe_en_cuotas: 0 }
+  for (const x of m.medios) {
+    r.vendido += x.importe
+    if (esACuenta(x)) r.a_cuenta += x.importe
+    else r.entro += x.importe
+    r.cobrado += x.cobrado
+    r.en_cuotas += x.en_cuotas
+    r.importe_en_cuotas += x.importe_en_cuotas
+  }
+  return r
+}
+
+export interface FilaDeMedio extends MedioDelPeriodo {
+  /** Parte de lo vendido en el período, en %. */
+  parte: number
+  a_cuenta: boolean
+}
+
+export function filasDeMedios(m: MediosDePago): FilaDeMedio[] {
+  const vendido = m.medios.reduce((s, x) => s + x.importe, 0)
+  return m.medios
+    .map((x) => ({ ...x, parte: vendido > 0 ? (x.importe / vendido) * 100 : 0, a_cuenta: esACuenta(x) }))
+    .sort((a, b) => b.importe - a.importe || b.cobrado - a.cobrado)
+}
+
+export function mediosAListado(filas: FilaDeMedio[], devuelto: number, desde: string, hasta: string): Listado {
+  return listado(
+    filas,
+    [
+      { titulo: 'Medio de pago', ancho: 24, valor: (f) => f.nombre },
+      { titulo: 'Ventas', tipo: 'numero', valor: (f) => f.ventas },
+      { titulo: 'Vendido', tipo: 'importe', valor: (f) => redondo(f.importe) },
+      { titulo: '% de lo vendido', tipo: 'numero', valor: (f) => Math.round(f.parte * 10) / 10 },
+      { titulo: 'En cuotas', tipo: 'importe', valor: (f) => (f.importe_en_cuotas ? redondo(f.importe_en_cuotas) : null) },
+      { titulo: 'Cobrado después (con recibo)', tipo: 'importe', valor: (f) => (f.cobrado ? redondo(f.cobrado) : null) },
+      { titulo: 'Se cobra después', valor: (f) => (f.a_cuenta ? 'Sí' : null) },
+    ],
+    [
+      `Cómo pagan, del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`,
+      `Vendido: lo que se pagó con cada medio al vender. Cobrado después: con qué medio pagaron las cuentas (puede ser de ventas de antes).${
+        devuelto > 0 ? ` Devuelto en el período: ${devuelto.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}; no se sabe con qué medio.` : ''
+      }`,
+      '',
+    ],
+  )
+}
