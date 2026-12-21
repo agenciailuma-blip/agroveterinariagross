@@ -6,7 +6,6 @@ import {
   obtenerMetricasDeVenta,
   tituloDeVentas,
   ventasComparadas,
-  type Comparacion,
 } from '@/lib/api/metricas'
 import {
   deudaDeClientes,
@@ -21,6 +20,7 @@ import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
 import { usePaginaEnPantalla } from '@/lib/usePagina'
 import Paginador from '@/components/Paginador'
+import Variacion from '@/components/Variacion'
 
 /*
   ─────────────────────────────────────────────────────────────
@@ -166,36 +166,6 @@ function Ventas() {
             ))}
       </div>
     </section>
-  )
-}
-
-/*
-  El porcentaje debajo del importe.
-
-  Sube y baja NO son verde y rojo por sí solos. En una veterinaria una
-  baja del día puede ser un feriado y una suba puede ser una sola venta
-  grande de agroquímicos; teñir el número de rojo lo convierte en una
-  alarma que nadie pidió. El color marca la dirección, el juicio lo hace
-  quien mira.
-*/
-function Variacion({ c }: { c: Comparacion }) {
-  if (c.sentido === 'sin_base') {
-    return <p className="mt-2 text-xs text-piedra-400">{c.texto}</p>
-  }
-
-  const flecha = c.sentido === 'sube' ? '↑' : c.sentido === 'baja' ? '↓' : '→'
-  const color =
-    c.sentido === 'sube'
-      ? 'text-verde-700'
-      : c.sentido === 'baja'
-        ? 'text-amber-700'
-        : 'text-piedra-500'
-
-  return (
-    <p className={`mt-2 text-xs font-medium ${color}`}>
-      <span aria-hidden="true">{flecha} </span>
-      {c.texto}
-    </p>
   )
 }
 

@@ -638,3 +638,166 @@ export function fechaCorta(f: string): string {
   const [a, m, d] = f.slice(0, 10).split('-')
   return `${d}/${m}/${a}`
 }
+
+/* ═══════════════════════ La comparación ═══════════════════════ */
+
+const ultimoDelMes = (anio: number, mes: number) =>
+  new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10)
+
+/*
+  Contra qué período se compara uno elegido (pedido del 21/12).
+
+  Si el período empieza el 1 de un mes, se corre la misma cantidad de
+  meses hacia atrás: «este mes» (1 al 21 de diciembre) se compara con el
+  1 al 21 de noviembre; el mes pasado entero, con el mes anterior entero
+  (aunque tenga otra cantidad de días); «este año», con el mismo tramo
+  del año pasado. Así se compara un mes con un mes y no con «los 21 días
+  de antes», que cruzarían dos meses.
+
+  Cualquier otro rango se compara con los mismos días justo antes: del
+  15 al 21 de diciembre, contra el 8 al 14.
+*/
+export function periodoAnterior(desde: string, hasta: string): { desde: string; hasta: string } {
+  const [a1, m1, d1] = desde.split('-').map(Number)
+  const [a2, m2, d2] = hasta.split('-').map(Number)
+  if (d1 === 1) {
+    const meses = (a2 - a1) * 12 + (m2 - m1) + 1
+    const nuevoDesde = primeroDe(a1, m1 - meses)
+    const [na, nm] = nuevoDesde.split('-').map(Number)
+    const hastaMes = nm + (m2 - m1) + (a2 - a1) * 12
+    const fin = ultimoDelMes(na, hastaMes)
+    // Si el período termina el último día de su mes, el anterior también.
+    const terminaElUltimo = hasta === ultimoDelMes(a2, m2)
+    const dia = Math.min(d2, Number(fin.slice(8, 10)))
+    const nuevoHasta = terminaElUltimo ? fin : `${fin.slice(0, 8)}${String(dia).padStart(2, '0')}`
+    return { desde: nuevoDesde, hasta: nuevoHasta }
+  }
+  const largo = diasEntre(desde, hasta) + 1
+  return { desde: sumarDias(desde, -largo), hasta: sumarDias(desde, -1) }
+}
+
+export interface TotalDelPeriodo {
+  ventas: number
+  /** Lo cobrado menos lo devuelto. */
+  neto: number
+  /** Lo cobrado dividido por la cantidad de ventas. `null` sin ventas. */
+  ticket: number | null
+}
+
+export function totalDelPeriodo(canales: VentasDeCanal[]): TotalDelPeriodo {
+  let ventas = 0
+  let vendido = 0
+  let devuelto = 0
+  for (const c of canales) {
+    ventas += c.ventas
+    vendido += c.vendido
+    devuelto += c.devuelto
+  }
+  return { ventas, neto: vendido - devuelto, ticket: ventas > 0 ? vendido / ventas : null }
+}
+
+/*
+  Si el período anterior empieza antes de que se usara el sistema, sus
+  números están incompletos y un porcentaje contra ellos mentiría: «+300%»
+  sólo porque antes no se cargaba nada. En ese caso no se compara.
+*/
+export function anteriorCompleto(anterior: { desde: string }, primeraVenta: string | null): boolean {
+  return primeraVenta !== null && anterior.desde >= primeraVenta.slice(0, 10)
+}
+
+/* ═══════════════════════ Cuánto dura el stock ═══════════════════════ */
+
+/** Contra cuántos días de venta se mide el ritmo (elegido el 21/12). */
+export const DIAS_DE_RITMO = 60
+
+export const PLAZOS_DE_STOCK = [7, 15, 30] as const
+
+export interface DuracionDeStock {
+  id: string
+  codigo: string
+  nombre: string
+  proveedor: string | null
+  /** Stock de hoy. En cero o negativo, el producto ya se terminó. */
+  cantidad: number
+  /** Lo vendido en los días medidos, con las devoluciones restadas. */
+  vendido: number
+  /** Unidades por día. */
+  por_dia: number
+  /** Para cuántos días alcanza lo que hay. 0 si ya no hay. */
+  alcanza: number
+}
+
+/*
+  Para cuántos días alcanza el stock de cada producto, al ritmo de venta
+  de los últimos 60 días.
+
+  **El ritmo se divide por los días que de verdad hubo ventas cargadas.**
+  El sistema se usa desde el 25/11: si el 21/12 se dividiera lo vendido
+  por 60, cada producto parecería venderse a menos de la mitad de lo que
+  se vende y el stock «alcanzaría» para el doble. Mientras no haya 60
+  días de historia, se cuenta desde la primera venta.
+
+  Sólo entran los productos que se vendieron en esos días: uno sin
+  ventas no «se termina nunca», está parado, y eso ya lo muestra la
+  mercadería parada. Los que se vendieron y ya no tienen stock van
+  primero, con 0 días: son los que hay que reponer ya.
+*/
+export function duracionDelStock(
+  m: Mercaderia,
+  lineas: LineaVendida[],
+  ventana: number = DIAS_DE_RITMO,
+): { filas: DuracionDeStock[]; dias: number } {
+  const dias =
+    m.primera_venta === null
+      ? ventana
+      : Math.max(1, Math.min(ventana, diasEntre(m.primera_venta, m.hoy) + 1))
+
+  const vendido = new Map<string, { cantidad: number; codigo: string | null; descripcion: string }>()
+  for (const l of lineas) {
+    if (!l.producto_id) continue
+    const v = vendido.get(l.producto_id) ?? { cantidad: 0, codigo: l.codigo, descripcion: l.descripcion }
+    v.cantidad += l.cantidad
+    vendido.set(l.producto_id, v)
+  }
+
+  /*
+    La mercadería trae sólo los productos con stock distinto de cero. Uno
+    que se vendió y quedó justo en cero no viene, y es el que más importa:
+    se arma con lo que dice la venta y stock 0.
+  */
+  const enStock = new Map(m.productos.map((p) => [p.id, p]))
+  const filas: DuracionDeStock[] = []
+  for (const [id, v] of vendido) {
+    if (v.cantidad <= 0) continue
+    const p = enStock.get(id)
+    const cantidad = p?.cantidad ?? 0
+    const por_dia = v.cantidad / dias
+    filas.push({
+      id,
+      codigo: p?.codigo ?? v.codigo ?? '',
+      nombre: p?.nombre ?? v.descripcion,
+      proveedor: p?.proveedor ?? null,
+      cantidad,
+      vendido: v.cantidad,
+      por_dia,
+      alcanza: cantidad <= 0 ? 0 : cantidad / por_dia,
+    })
+  }
+  return { filas: filas.sort((a, b) => a.alcanza - b.alcanza || b.por_dia - a.por_dia), dias }
+}
+
+export function duracionAListado(filas: DuracionDeStock[], dias: number): Listado {
+  return listado(
+    filas,
+    [
+      { titulo: 'Código', valor: (p) => p.codigo },
+      { titulo: 'Producto', ancho: 40, valor: (p) => p.nombre },
+      { titulo: 'Proveedor', ancho: 20, valor: (p) => p.proveedor },
+      { titulo: 'Stock', tipo: 'numero', valor: (p) => p.cantidad },
+      { titulo: `Vendido en ${dias} días`, tipo: 'numero', valor: (p) => p.vendido },
+      { titulo: 'Por día', tipo: 'numero', valor: (p) => Math.round(p.por_dia * 100) / 100 },
+      { titulo: 'Alcanza para (días)', tipo: 'numero', valor: (p) => Math.floor(p.alcanza) },
+    ],
+    [`Para cuántos días alcanza el stock, al ritmo de venta de los últimos ${dias} días`, ''],
+  )
+}

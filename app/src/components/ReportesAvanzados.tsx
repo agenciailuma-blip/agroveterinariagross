@@ -1,11 +1,17 @@
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { hoyEnObera } from '@/lib/api/cheques'
+import { hoyEnObera, sumarDias } from '@/lib/api/cheques'
+import { comparar, type Comparacion } from '@/lib/api/metricas'
 import {
+  anteriorCompleto,
   CORTES_DE_MARGEN,
   CORTES_DE_STOCK,
+  DIAS_DE_RITMO,
   DIAS_PARADA,
   PERIODOS,
+  PLAZOS_DE_STOCK,
+  duracionAListado,
+  duracionDelStock,
   fechaCorta,
   margen,
   margenAListado,
@@ -16,8 +22,10 @@ import {
   obtenerVentas,
   paradaAListado,
   rangoDe,
+  periodoAnterior,
   rubrosAListado,
   stockAListado,
+  totalDelPeriodo,
   totalesParada,
   valorDelStock,
   valorPor,
@@ -25,8 +33,16 @@ import {
   ventasPorRubro,
   type CorteDeMargen,
   type CorteDeStock,
+  type DuracionDeStock,
+  type Mercaderia,
   type Periodo,
+  type VentasDeCanal,
 } from '@/lib/api/reportes'
+import Variacion from '@/components/Variacion'
+import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
+import Paginador from '@/components/Paginador'
+import { useOrden } from '@/lib/useOrden'
+import { usePaginaEnPantalla } from '@/lib/usePagina'
 import { bajarListado } from '@/lib/importacion/exportar'
 import { enCastellano } from '@/lib/errores'
 import { moneda, numero } from '@/lib/tipos'
@@ -137,6 +153,8 @@ export function ReporteMercaderia() {
         />
       </section>
 
+      <CuantoDuraElStock m={m} />
+
       <section className="space-y-3">
         <Encabezado
           titulo="Mercadería parada"
@@ -194,6 +212,134 @@ export function ReporteMercaderia() {
   )
 }
 
+/* ─── Cuánto dura el stock ─── */
+
+type Plazo = (typeof PLAZOS_DE_STOCK)[number] | 'todos'
+
+/*
+  Para cuántos días alcanza lo que hay, al ritmo de venta de los últimos
+  60 días (pedido del 21/12). Primero lo que ya se terminó y lo que se
+  termina antes: es la lista para armar el pedido al proveedor.
+*/
+function CuantoDuraElStock({ m }: { m: Mercaderia }) {
+  const desde = sumarDias(m.hoy, -(DIAS_DE_RITMO - 1))
+  const ventas = useQuery({
+    queryKey: ['reporte-ventas', desde, m.hoy],
+    queryFn: () => obtenerVentas(desde, m.hoy),
+  })
+  const [plazo, setPlazo] = useState<Plazo>(15)
+
+  const { filas: todas, dias } = useMemo(
+    () => (ventas.data ? duracionDelStock(m, ventas.data.lineas) : { filas: [] as DuracionDeStock[], dias: DIAS_DE_RITMO }),
+    [m, ventas.data],
+  )
+  // Se filtra por los días enteros, que son los que se leen en la tabla.
+  const filas = useMemo(
+    () => (plazo === 'todos' ? todas : todas.filter((f) => Math.floor(f.alcanza) <= plazo)),
+    [todas, plazo],
+  )
+  const agotados = todas.filter((f) => f.alcanza === 0).length
+
+  const orden = useOrden('reporte-duracion-stock', filas, {
+    producto: (f) => f.nombre,
+    stock: (f) => f.cantidad,
+    por_dia: (f) => f.por_dia,
+    alcanza: (f) => f.alcanza,
+  })
+  const enPantalla = usePaginaEnPantalla('reporte-duracion-stock', orden.filas, [plazo, orden.orden])
+
+  return (
+    <section className="space-y-3">
+      <Encabezado
+        titulo="Cuánto dura el stock"
+        detalle={`Para cuántos días alcanza, al ritmo de venta de los últimos ${dias} días`}
+        bajar={ventas.isSuccess ? () => bajarListado(`duracion-del-stock-${m.hoy}.xlsx`, duracionAListado(filas, dias)) : undefined}
+      />
+
+      <Pildoras
+        opciones={[
+          ...PLAZOS_DE_STOCK.map((d) => [d, `${d} días o menos`] as const),
+          ['todos', 'Todos'] as const,
+        ]}
+        elegida={plazo}
+        elegir={setPlazo}
+      />
+
+      {ventas.isPending ? (
+        <p className="text-sm text-piedra-400">Buscando…</p>
+      ) : ventas.isError ? (
+        <NoSePudo e={ventas.error} que="las ventas" />
+      ) : (
+        <>
+          {dias < DIAS_DE_RITMO && m.primera_venta && (
+            <p className="text-xs text-piedra-500">
+              Todavía no hay {DIAS_DE_RITMO} días de ventas: el ritmo se mide desde el {fechaCorta(m.primera_venta)}.
+            </p>
+          )}
+          {agotados > 0 && (
+            <Aviso>
+              {agotados === 1
+                ? '1 producto que se venía vendiendo ya no tiene stock.'
+                : `${numero.format(agotados)} productos que se venían vendiendo ya no tienen stock.`}
+            </Aviso>
+          )}
+          {filas.length === 0 ? (
+            <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>
+              {plazo === 'todos' ? 'No hubo ventas en estos días.' : `Nada se termina en ${plazo} días o menos.`}
+            </p>
+          ) : (
+            <div className={`${tarjeta} overflow-hidden`}>
+              <table className="w-full table-auto text-sm">
+                <thead>
+                  <tr className="border-b border-borde text-left text-xs text-piedra-500">
+                    <EncabezadoOrdenable columna="producto" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Producto</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="stock" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Stock</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="por_dia" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Por día</EncabezadoOrdenable>
+                    <EncabezadoOrdenable columna="alcanza" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Alcanza</EncabezadoOrdenable>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enPantalla.filas.map((f) => (
+                    <tr key={f.id} className="border-b border-borde last:border-0 align-top">
+                      <td className="w-full min-w-0 px-3 py-2.5 text-tinta sm:px-4">
+                        <span className="break-words">
+                          {f.nombre}
+                          <span className="block text-xs text-piedra-400">{f.codigo}</span>
+                          {/* En el teléfono no entran las columnas: van debajo del nombre. */}
+                          <span className="block text-xs text-piedra-500 sm:hidden">
+                            Stock {numero.format(f.cantidad)} · {numero.format(Math.round(f.por_dia * 10) / 10)} por día
+                          </span>
+                        </span>
+                      </td>
+                      <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                        {numero.format(f.cantidad)}
+                      </td>
+                      <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:table-cell sm:px-4">
+                        {numero.format(Math.round(f.por_dia * 10) / 10)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums sm:px-4">
+                        <Alcanza dias={f.alcanza} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Paginador pagina={enPantalla.pagina} total={enPantalla.total} className="border-t border-borde" />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function Alcanza({ dias }: { dias: number }) {
+  if (dias === 0) return <span className="font-medium text-red-700">Sin stock</span>
+  if (dias < 1) return <span className="font-medium text-amber-700">menos de 1 día</span>
+  const d = Math.floor(dias)
+  return <span className={d <= 7 ? 'font-medium text-amber-700' : 'text-piedra-700'}>{d === 1 ? '1 día' : `${numero.format(d)} días`}</span>
+}
+
 /* ═══════════════════════ Las ventas ═══════════════════════ */
 
 export function ReporteVentas() {
@@ -210,6 +356,28 @@ export function ReporteVentas() {
     queryFn: () => obtenerVentas(desde, hasta),
     enabled: valido,
   })
+
+  // El período contra el que se compara, y desde cuándo hay ventas en el
+  // sistema (sale de la mercadería, que ya se pide en la otra pestaña).
+  const anterior = valido ? periodoAnterior(desde, hasta) : null
+  const mercaderia = useQuery({ queryKey: ['reporte-mercaderia'], queryFn: obtenerMercaderia })
+  const completo = anterior !== null && mercaderia.isSuccess && anteriorCompleto(anterior, mercaderia.data.primera_venta)
+  const datosAnteriores = useQuery({
+    queryKey: ['reporte-ventas', anterior?.desde, anterior?.hasta],
+    queryFn: () => obtenerVentas(anterior!.desde, anterior!.hasta),
+    enabled: completo,
+  })
+  const contra: Contra | null = !anterior
+    ? null
+    : mercaderia.isError || datosAnteriores.isError
+      ? { estado: 'error', ...anterior }
+      : !mercaderia.isSuccess
+        ? null
+        : !completo
+      ? { estado: 'antes_del_sistema', ...anterior }
+      : datosAnteriores.isSuccess
+        ? { estado: 'listo', ...anterior, canales: datosAnteriores.data.canales }
+        : null
 
   return (
     <div className="space-y-8">
@@ -240,6 +408,13 @@ export function ReporteVentas() {
         {valido && (
           <p className="text-xs text-piedra-500">
             Del {fechaCorta(desde)} al {fechaCorta(hasta)}. Ventas cobradas, con las devoluciones ya restadas.
+            {anterior && contra?.estado === 'listo' && (
+              <> Comparado con el {fechaCorta(anterior.desde)} al {fechaCorta(anterior.hasta)}.</>
+            )}
+            {contra?.estado === 'antes_del_sistema' && (
+              <> No se compara con el período anterior: es de antes de que se usara el sistema.</>
+            )}
+            {contra?.estado === 'error' && <> No se pudo traer el período anterior para comparar.</>}
           </p>
         )}
       </div>
@@ -249,20 +424,46 @@ export function ReporteVentas() {
       ) : datos.isError ? (
         <NoSePudo e={datos.error} que="las ventas" />
       ) : (
-        <VentasDelPeriodo datos={datos.data} desde={desde} hasta={hasta} corte={corte} setCorte={setCorte} />
+        <VentasDelPeriodo datos={datos.data} contra={contra} desde={desde} hasta={hasta} corte={corte} setCorte={setCorte} />
       )}
     </div>
   )
 }
 
+/*
+  Contra qué se comparan los números del período. Mientras llega, `null`
+  y no se muestra nada debajo de los importes. Si el período anterior es
+  de antes de que se usara el sistema, no se compara: se dice por qué.
+*/
+type Contra =
+  | { estado: 'listo'; desde: string; hasta: string; canales: VentasDeCanal[] }
+  | { estado: 'antes_del_sistema' | 'error'; desde: string; hasta: string }
+
+/** `null`: todavía no llegó (renglón vacío). `undefined`: no se compara (sin renglón). */
+function compararCon(
+  contra: Contra | null,
+  actual: number | null,
+  anterior: (c: VentasDeCanal[]) => number | null,
+): Comparacion | null | undefined {
+  if (!contra) return null
+  if (contra.estado !== 'listo') return undefined
+  // Un ticket promedio sin ventas no se compara con nada.
+  if (actual === null) return undefined
+  const a = anterior(contra.canales)
+  if (a === null) return { sentido: 'sin_base', porcentaje: null, texto: 'sin ventas el período anterior' }
+  return comparar(actual, a, 'que el período anterior')
+}
+
 function VentasDelPeriodo({
   datos,
+  contra,
   desde,
   hasta,
   corte,
   setCorte,
 }: {
   datos: Awaited<ReturnType<typeof obtenerVentas>>
+  contra: Contra | null
   desde: string
   hasta: string
   corte: CorteDeMargen
@@ -276,9 +477,35 @@ function VentasDelPeriodo({
   const totalRubros = rubros.reduce((s, r) => s + r.importe, 0)
   const mg = margen(datos.lineas, corte, datos.rubros)
   const tramo = `${desde}-al-${hasta}`
+  const total = totalDelPeriodo(datos.canales)
 
   return (
     <>
+      {/* ─── El total del período, contra el anterior ─── */}
+      <section className="space-y-3">
+        <Encabezado titulo="Total del período" detalle="Todos los canales juntos" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <Dato
+            titulo="Vendido"
+            valor={moneda.format(total.neto)}
+            detalle="cobrado menos devuelto"
+            comparacion={compararCon(contra, total.neto, (c) => totalDelPeriodo(c).neto)}
+          />
+          <Dato
+            titulo="Ventas"
+            valor={numero.format(total.ventas)}
+            detalle="cobradas"
+            comparacion={compararCon(contra, total.ventas, (c) => totalDelPeriodo(c).ventas)}
+          />
+          <Dato
+            titulo="Ticket promedio"
+            valor={total.ticket === null ? '—' : moneda.format(total.ticket)}
+            detalle="lo que deja cada venta"
+            comparacion={compararCon(contra, total.ticket, (c) => totalDelPeriodo(c).ticket)}
+          />
+        </div>
+      </section>
+
       {/* ─── Por canal: el local, la tienda online y el mayorista ─── */}
       <section className="space-y-3">
         <Encabezado titulo="Ventas por canal" detalle="El local, la tienda online y el mayorista" />
@@ -295,6 +522,12 @@ function VentasDelPeriodo({
                 {Math.round(c.parte)}% del total
                 {c.devuelto > 0 && ` · ${moneda.format(c.devuelto)} devuelto`}
               </p>
+              <ComparacionOpcional
+                c={compararCon(contra, c.neto, (cs) => {
+                  const x = cs.find((y) => y.canal === c.canal)
+                  return x ? x.vendido - x.devuelto : 0
+                })}
+              />
             </div>
           ))}
         </div>
@@ -455,15 +688,35 @@ function Encabezado({ titulo, detalle, bajar }: { titulo: string; detalle: strin
   )
 }
 
-function Dato({ titulo, valor, detalle, alerta = false }: { titulo: string; valor: string; detalle: string; alerta?: boolean }) {
+function Dato({
+  titulo,
+  valor,
+  detalle,
+  alerta = false,
+  comparacion,
+}: {
+  titulo: string
+  valor: string
+  detalle: string
+  alerta?: boolean
+  /** Contra el período anterior. `null` mientras llega; sin dato, no se compara. */
+  comparacion?: Comparacion | null
+}) {
   return (
     <div className={`${tarjeta} min-w-0 p-4`}>
       <p className="text-xs font-medium tracking-wide text-piedra-400 uppercase">{titulo}</p>
       {/* En el teléfono, más chico y sin cortar: un importe con «…» no sirve. */}
       <p className="mt-1 text-base font-semibold break-all tabular-nums text-tinta sm:text-xl">{valor}</p>
       <p className={`mt-1 text-xs ${alerta ? 'text-amber-700' : 'text-piedra-500'}`}>{detalle}</p>
+      <ComparacionOpcional c={comparacion} />
     </div>
   )
+}
+
+/* Mientras llega el período anterior, un renglón vacío del mismo alto: que la tarjeta no salte. */
+function ComparacionOpcional({ c }: { c: Comparacion | null | undefined }) {
+  if (c === undefined) return null
+  return c ? <Variacion c={c} className="mt-1" /> : <p className="mt-1 text-xs">&nbsp;</p>
 }
 
 function Aviso({ children }: { children: ReactNode }) {

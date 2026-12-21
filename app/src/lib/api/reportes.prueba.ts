@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  anteriorCompleto,
   diasQuieto,
+  duracionDelStock,
+  periodoAnterior,
+  totalDelPeriodo,
   margen,
   masVendidos,
   mercaderiaParada,
@@ -169,5 +173,93 @@ describe('el período', () => {
   it('el mes pasado termina su último día, también en enero', () => {
     expect(rangoDe('mes_pasado', '2026-01-15')).toEqual({ desde: '2025-12-01', hasta: '2025-12-31' })
     expect(rangoDe('tres_meses', '2026-11-23')).toEqual({ desde: '2026-09-01', hasta: '2026-11-23' })
+    // Treinta días contra los treinta de antes.
+    expect(periodoAnterior('2026-11-22', '2026-12-21')).toEqual({ desde: '2026-10-23', hasta: '2026-11-21' })
+  })
+})
+
+describe('el período anterior', () => {
+  it('un período que empieza el 1 se corre de a meses', () => {
+    expect(periodoAnterior('2026-12-01', '2026-12-21')).toEqual({ desde: '2026-11-01', hasta: '2026-11-21' })
+    expect(periodoAnterior('2026-11-01', '2026-11-30')).toEqual({ desde: '2026-10-01', hasta: '2026-10-31' })
+    expect(periodoAnterior('2026-10-01', '2026-12-21')).toEqual({ desde: '2026-07-01', hasta: '2026-09-21' })
+    expect(periodoAnterior('2026-01-01', '2026-12-21')).toEqual({ desde: '2025-01-01', hasta: '2025-12-21' })
+  })
+  it('el mes pasado en enero es diciembre del año anterior, y marzo contra febrero termina el 28', () => {
+    expect(periodoAnterior('2025-12-01', '2025-12-31')).toEqual({ desde: '2025-11-01', hasta: '2025-11-30' })
+    expect(periodoAnterior('2026-03-01', '2026-03-31')).toEqual({ desde: '2026-02-01', hasta: '2026-02-28' })
+    expect(periodoAnterior('2026-03-01', '2026-03-30')).toEqual({ desde: '2026-02-01', hasta: '2026-02-28' })
+  })
+  it('cualquier otro rango, los mismos días justo antes', () => {
+    expect(periodoAnterior('2026-12-15', '2026-12-21')).toEqual({ desde: '2026-12-08', hasta: '2026-12-14' })
+    expect(periodoAnterior('2026-12-21', '2026-12-21')).toEqual({ desde: '2026-12-20', hasta: '2026-12-20' })
+  })
+  it('no compara contra días de antes del sistema', () => {
+    expect(anteriorCompleto({ desde: '2026-11-01' }, '2026-11-25T10:00:00Z')).toBe(false)
+    expect(anteriorCompleto({ desde: '2026-11-25' }, '2026-11-25T10:00:00Z')).toBe(true)
+    expect(anteriorCompleto({ desde: '2026-12-01' }, null)).toBe(false)
+  })
+  it('suma los canales y resta lo devuelto', () => {
+    expect(
+      totalDelPeriodo([
+        { canal: 'local', ventas: 3, vendido: 300, devuelto: 50 },
+        { canal: 'online', ventas: 1, vendido: 100, devuelto: 0 },
+      ]),
+    ).toEqual({ ventas: 4, neto: 350, ticket: 100 })
+    expect(totalDelPeriodo([]).ticket).toBeNull()
+  })
+})
+
+describe('cuánto dura el stock', () => {
+  const mercaderia = (productos: ProductoEnStock[], primera: string | null = '2026-11-25'): Mercaderia => ({
+    hoy: '2026-12-21', primera_venta: primera, productos, depositos: [],
+  })
+
+  it('divide por los días que hay ventas cargadas, no por 60', () => {
+    // Del 25/11 al 21/12 son 27 días.
+    const r = duracionDelStock(mercaderia([producto({ id: 'a', cantidad: 10 })]), [linea({ producto_id: 'a', cantidad: 27 })])
+    expect(r.dias).toBe(27)
+    expect(r.filas[0].por_dia).toBe(1)
+    expect(r.filas[0].alcanza).toBe(10)
+  })
+
+  it('con historia larga, mide 60 días', () => {
+    const r = duracionDelStock(mercaderia([producto({ id: 'a', cantidad: 6 })], '2026-01-01'), [linea({ producto_id: 'a', cantidad: 120 })])
+    expect(r.dias).toBe(60)
+    expect(r.filas[0].alcanza).toBe(3)
+  })
+
+  it('suma los canales, deja afuera lo que no se vendió y pone primero lo agotado', () => {
+    const r = duracionDelStock(
+      mercaderia([
+        producto({ id: 'a', cantidad: 100 }),
+        producto({ id: 'b', cantidad: 0 }),
+        producto({ id: 'c', cantidad: 50 }),
+        producto({ id: 'd', cantidad: 5 }),
+      ]),
+      [
+        linea({ producto_id: 'a', cantidad: 10, canal: 'local' }),
+        linea({ producto_id: 'a', cantidad: 17, canal: 'online' }),
+        linea({ producto_id: 'b', cantidad: 3 }),
+        linea({ producto_id: 'd', cantidad: 2 }),
+        linea({ producto_id: 'd', cantidad: -2 }),
+        linea({ producto_id: null, cantidad: 9 }),
+      ],
+    )
+    expect(r.filas.map((f) => f.id)).toEqual(['b', 'a'])
+    expect(r.filas[0].alcanza).toBe(0)
+    expect(r.filas[1].vendido).toBe(27)
+  })
+
+  it('suma el que se vendió y quedó en cero, aunque la mercadería no lo traiga', () => {
+    const r = duracionDelStock(
+      mercaderia([producto({ id: 'a', cantidad: 10 })]),
+      [
+        linea({ producto_id: 'a', cantidad: 5 }),
+        linea({ producto_id: 'z', codigo: '77', descripcion: 'Vacuna agotada', cantidad: 4 }),
+      ],
+    )
+    expect(r.filas[0]).toMatchObject({ id: 'z', codigo: '77', nombre: 'Vacuna agotada', cantidad: 0, alcanza: 0, vendido: 4 })
+    expect(r.filas).toHaveLength(2)
   })
 })

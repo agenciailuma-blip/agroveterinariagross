@@ -1,5 +1,5 @@
 ---
-actualizado: 2026-12-16
+actualizado: 2026-12-21
 estado: en curso
 ---
 
@@ -11,6 +11,8 @@ estado: en curso
 ---
 
 ## Dónde está todo, hoy
+
+**Programada la 0.34.0, sin publicar (21/12): Reportes con comparación y «Cuánto dura el stock».** Pedido del usuario (ideas para Reportes; eligió tres). **Ventas** ([`ReportesAvanzados`](../app/src/components/ReportesAvanzados.tsx)): tarjetas nuevas «Total del período» (vendido, ventas, ticket promedio) y cada canal comparan contra el período anterior (`periodoAnterior` en [`lib/api/reportes.ts`](../app/src/lib/api/reportes.ts): si empieza el 1 se corre de a meses, si no los mismos días justo antes). Si el anterior empieza antes de la primera venta (25/11) no se compara y se dice por qué: **«Este mes» recién compara desde enero**; ya compara con «Otras fechas» cortas. **Mercadería:** sección «Cuánto dura el stock», para cuántos días alcanza cada producto al ritmo de los últimos 60 días (elegido por el usuario; mientras no haya 60 días se divide por los que hay), filtro 7/15/30/Todos, ordenable, de a 50, Excel; los agotados justo en cero se arman desde la venta porque `reporte_mercaderia` no los trae. `Variacion` pasó a [`components/Variacion.tsx`](../app/src/components/Variacion.tsx). Sin cambios en la base. Vista: `app/pruebas/vista/reportes.html` (`?ver=ventas`, `?ver=mercaderia`). Probado: tipos, lint, 1192 pruebas, compilación; en la vista, computadora y 375 px sin desplazamiento. Revisores: código (2 vueltas), uso (3), diseño (1). Capturas: `docs/evidencia/2026-12-21 reportes-*`. **Propuesta, sin programar:** clientes que dejaron de venir y el gráfico de ventas por día, que necesitan dos funciones nuevas de lectura: [`specs/2026-12-21 Clientes que dejaron de venir.md`](specs/2026-12-21%20Clientes%20que%20dejaron%20de%20venir.md) y su migración (sin aplicar). **Ojo:** en paralelo otra sesión arma la pestaña Equipo (`ReporteEquipo.tsx`, spec del 21/12), que usa `periodoAnterior` y `anteriorCompleto`.
 
 **Programada la 0.33.2, sin publicar (16/12): la cuenta corriente con colores.** Pedido del usuario, inspirado en el resumen que le manda un corralón: ubicar de un vistazo qué es cada renglón. En la ficha del cliente ([`CuentaCorriente`](../app/src/components/CuentaCorriente.tsx)) cada movimiento lleva fondo y franja a la izquierda: **ámbar lo que sube la deuda** (ventas, notas de débito, ajustes a cargo) y **verde lo que la baja** (cobranzas, notas de crédito), con una referencia arriba de la lista; el cuadro del saldo se pinta ámbar si «nos debe» y verde si tiene a favor. En el **resumen en PDF** ([`ResumenCuentaCorriente`](../app/src/pages/ResumenCuentaCorriente.tsx)) los renglones van con los mismos colores, también impresos (`.con-colores` en `index.css`), y el saldo negativo en verde. Los colores salen de [`colorMovimiento.ts`](../app/src/lib/colorMovimiento.ts). Vista: `app/pruebas/vista/cuenta-corriente.html` (`?resumen` para la hoja). Probado: tipos, compilación; en la vista, ficha en computadora y a 375 px sin desplazamiento, y el resumen (la hoja A4 ya era más ancha que el celular antes de este cambio). Sin cambios en la base.
 
