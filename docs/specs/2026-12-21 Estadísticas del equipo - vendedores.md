@@ -1,6 +1,6 @@
 ---
 tags: [spec, reportes]
-estado: programada (0.35.0), aprobada por el usuario el 21/12; migración sin aplicar
+estado: programada (0.35.0), aprobada por el usuario el 21/12; migración aplicada en producción el 21/12
 pedido: 2026-12-21
 ---
 
