@@ -601,15 +601,15 @@ function VentasDelPeriodo({
       <section className="space-y-3">
         <Encabezado
           titulo="Margen"
-          detalle="Lo vendido menos lo que cuesta hoy reponerlo"
+          detalle="Lo vendido menos lo que costaba cada producto el día de la venta"
           bajar={() => bajarListado(`margen-por-${corte}-${tramo}.xlsx`, margenAListado(mg, corte, desde, hasta))}
         />
 
         {mg.cobertura < 100 && (
           <Aviso>
             {mg.cobertura === 0
-              ? 'Ninguno de los productos vendidos tiene costo cargado: todavía no se puede calcular el margen.'
-              : `Sólo el ${Math.round(mg.cobertura)}% de lo vendido es de productos con costo cargado. El margen se calcula sobre esa parte; ${moneda.format(mg.sin_costo)} quedan afuera.`}
+              ? 'Ninguno de los productos vendidos tenía costo cargado al venderse: todavía no se puede calcular el margen.'
+              : `Sólo el ${Math.round(mg.cobertura)}% de lo vendido es de productos que tenían costo cargado al venderse. El margen se calcula sobre esa parte; ${moneda.format(mg.sin_costo)} quedan afuera.`}
           </Aviso>
         )}
 
@@ -617,7 +617,7 @@ function VentasDelPeriodo({
           <>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               <Dato titulo="Vendido" valor={moneda.format(mg.total.vendido)} detalle="de productos con costo" />
-              <Dato titulo="Costo" valor={moneda.format(mg.total.costo)} detalle="al costo de hoy" />
+              <Dato titulo="Costo" valor={moneda.format(mg.total.costo)} detalle="al costo del día de la venta" />
               <Dato
                 titulo="Margen"
                 valor={moneda.format(mg.total.margen)}

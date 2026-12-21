@@ -16,10 +16,11 @@ import type { Celda, ColumnaDeListado, Listado } from '@/lib/importacion/exporta
 
   ─── LO QUE HAY QUE SABER PARA LEER LOS NÚMEROS ───
 
-  · Costo y precio son los de hoy y los dos van CON IVA, que es como los
-    guarda el sistema. El margen compara lo mismo con lo mismo.
-  · El margen usa el costo de hoy, no el del día de la venta: la venta no
-    guarda el costo. Es una aproximación y la pantalla lo dice.
+  · Costo y precio van los dos CON IVA, que es como los guarda el sistema.
+    El margen compara lo mismo con lo mismo.
+  · El margen usa el costo que tenía el producto al venderse: cada renglón de
+    venta lo guarda (lo completa la base, migración 20261221140000). El valor
+    del stock, en cambio, va con el costo de hoy.
   · Un producto sin costo cargado no entra en el valor a costo ni en el
     margen. Nunca se lo cuenta como cero: se lo cuenta aparte y se dice
     cuántos son, para que nadie lea un total más bajo sin saber por qué.
@@ -270,7 +271,7 @@ export interface LineaVendida {
   importe: number
   /** Sin IVA, alícuota por alícuota. */
   neto: number
-  /** Costo unitario de hoy, con IVA. */
+  /** Costo unitario del día de la venta, con IVA. */
   costo: number | null
 }
 
@@ -620,12 +621,12 @@ export function margenAListado(m: Margen, corte: CorteDeMargen, desde: string, h
       { titulo: CORTES_DE_MARGEN[corte], ancho: 40, valor: (f) => f.nombre },
       { titulo: 'Cantidad', tipo: 'numero', valor: (f) => f.cantidad },
       { titulo: 'Vendido', tipo: 'importe', valor: (f) => redondo(f.vendido) },
-      { titulo: 'Costo de hoy', tipo: 'importe', valor: (f) => redondo(f.costo) },
+      { titulo: 'Costo', tipo: 'importe', valor: (f) => redondo(f.costo) },
       { titulo: 'Margen', tipo: 'importe', valor: (f) => redondo(f.margen) },
       { titulo: 'Margen %', tipo: 'numero', valor: (f) => (f.porcentaje === null ? null : Math.round(f.porcentaje * 10) / 10) },
     ],
     [
-      `Margen del ${fechaCorta(desde)} al ${fechaCorta(hasta)}, con el costo de hoy`,
+      `Margen del ${fechaCorta(desde)} al ${fechaCorta(hasta)}, con el costo del día de cada venta`,
       'Importes con IVA. Sólo productos con costo cargado.',
       '',
     ],

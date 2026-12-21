@@ -171,6 +171,19 @@ describe('el margen', () => {
     )
     expect(m.filas[0]).toMatchObject({ cantidad: 2, vendido: 200, costo: 100, margen: 100 })
   })
+  it('un producto vendido con costos distintos queda en una fila, y lo vendido sin costo va aparte', () => {
+    const m = margen(
+      [
+        linea({ producto_id: 'a', cantidad: 1, importe: 200, costo: 100 }),
+        linea({ producto_id: 'a', cantidad: 2, importe: 400, costo: 120 }),
+        linea({ producto_id: 'a', cantidad: 1, importe: 200, costo: null }),
+      ],
+      'producto',
+    )
+    expect(m.filas).toHaveLength(1)
+    expect(m.filas[0]).toMatchObject({ cantidad: 3, vendido: 600, costo: 340, margen: 260 })
+    expect(m.sin_costo).toBe(200)
+  })
 })
 
 describe('el período', () => {

@@ -535,7 +535,7 @@ function Margen({ f }: { f: FilaDeVendedor }) {
     <section className="space-y-3">
       <Encabezado
         titulo="Margen que deja"
-        detalle="Precio cobrado menos el costo de hoy, sólo de los productos que tienen costo cargado."
+        detalle="Precio cobrado menos el costo del día de la venta, sólo de los productos que tenían costo cargado."
       />
       {f.margen === null ? (
         <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Ninguno de los productos que vendió tiene costo cargado.</p>
