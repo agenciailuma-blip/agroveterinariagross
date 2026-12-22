@@ -18,6 +18,7 @@ import { useTerminal } from '@/lib/terminal'
 import { moneda, numero } from '@/lib/tipos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { puedeVerCostos } from '@/lib/costos'
 import { usePaginaEnPantalla } from '@/lib/usePagina'
 import Paginador from '@/components/Paginador'
 
@@ -58,6 +59,7 @@ export default function Inventario() {
 
 function Listado({ onAbrir }: { onAbrir: (id: string) => void }) {
   const { perfil, tienePermiso } = useAuth()
+  const verCostos = puedeVerCostos(tienePermiso)
   const { terminal } = useTerminal()
   const qc = useQueryClient()
   const [creando, setCreando] = useState(false)
@@ -76,8 +78,8 @@ function Listado({ onAbrir }: { onAbrir: (id: string) => void }) {
     estado: (t) => t.estado,
     contados: (t) => t.contados,
     diferencias: (t) => t.con_diferencia,
-    valor: (t) => t.diferencia_valorizada,
-  })
+    ...(verCostos ? { valor: (t: TomaInventario) => t.diferencia_valorizada } : {}),
+  }, [verCostos])
   const tomasEnPantalla = usePaginaEnPantalla('tomas-inventario', orden.filas, [orden.orden])
   const elegido = deposito ?? depositoPropuesto(activos, terminal?.deposito_id)
 
@@ -192,27 +194,29 @@ function Listado({ onAbrir }: { onAbrir: (id: string) => void }) {
               <EncabezadoOrdenable columna="estado" orden={orden} className="hidden py-2.5 font-medium sm:table-cell">Estado</EncabezadoOrdenable>
               <EncabezadoOrdenable columna="contados" orden={orden} derecha className="hidden py-2.5 text-right font-medium md:table-cell">Contados</EncabezadoOrdenable>
               <EncabezadoOrdenable columna="diferencias" orden={orden} derecha className="hidden py-2.5 text-right font-medium md:table-cell">Con diferencia</EncabezadoOrdenable>
-              <EncabezadoOrdenable columna="valor" orden={orden} derecha className="py-2.5 text-right font-medium">Diferencia al costo</EncabezadoOrdenable>
+              {verCostos && (
+                <EncabezadoOrdenable columna="valor" orden={orden} derecha className="py-2.5 text-right font-medium">Diferencia al costo</EncabezadoOrdenable>
+              )}
               <th className="px-3 py-2.5 sm:px-5" />
             </tr>
           </thead>
           <tbody className="divide-y divide-piedra-100">
             {tomas.isPending && (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-piedra-400">
+                <td colSpan={verCostos ? 6 : 5} className="px-5 py-10 text-center text-piedra-400">
                   Cargando…
                 </td>
               </tr>
             )}
             {tomas.data?.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-piedra-400">
+                <td colSpan={verCostos ? 6 : 5} className="px-5 py-10 text-center text-piedra-400">
                   Todavía no se hizo ninguna toma.
                 </td>
               </tr>
             )}
             {tomasEnPantalla.filas.map((t) => (
-              <FilaToma key={t.id} t={t} onAbrir={onAbrir} conDeposito={variosDepositos} />
+              <FilaToma key={t.id} t={t} onAbrir={onAbrir} conDeposito={variosDepositos} verCostos={verCostos} />
             ))}
           </tbody>
         </table>
@@ -226,10 +230,12 @@ function FilaToma({
   t,
   onAbrir,
   conDeposito,
+  verCostos,
 }: {
   t: TomaInventario
   onAbrir: (id: string) => void
   conDeposito: boolean
+  verCostos: boolean
 }) {
   const etiqueta = {
     abierto: { texto: 'Abierta', clase: 'bg-amber-100 text-amber-800 ring-amber-200' },
@@ -265,13 +271,15 @@ function FilaToma({
       <td className="hidden py-2.5 text-right tabular-nums text-tinta md:table-cell">
         {numero.format(t.con_diferencia)}
       </td>
-      <td
-        className={`py-2.5 text-right tabular-nums ${
-          t.diferencia_valorizada < 0 ? 'text-red-700' : 'text-piedra-600'
-        }`}
-      >
-        {moneda.format(t.diferencia_valorizada)}
-      </td>
+      {verCostos && (
+        <td
+          className={`py-2.5 text-right tabular-nums ${
+            t.diferencia_valorizada < 0 ? 'text-red-700' : 'text-piedra-600'
+          }`}
+        >
+          {moneda.format(t.diferencia_valorizada)}
+        </td>
+      )}
       <td className="px-3 py-2.5 text-right sm:px-5">
         <button onClick={() => onAbrir(t.id)} className="text-sm text-marca-700 hover:underline">
           {t.estado === 'abierto' ? 'Seguir contando' : 'Ver'}
@@ -286,6 +294,7 @@ const claseInput =
 
 function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
   const { tienePermiso } = useAuth()
+  const verCostos = puedeVerCostos(tienePermiso)
   const qc = useQueryClient()
   const [texto, setTexto] = useState('')
   const [elegido, setElegido] = useState<ProductoParaContar | null>(null)
@@ -309,8 +318,8 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
     sistema: (l) => l.cantidad_sistema,
     contado: (l) => l.cantidad_contada,
     diferencia: (l) => l.diferencia,
-    costo: (l) => l.diferencia_valorizada,
-  })
+    ...(verCostos ? { costo: (l: LineaConteo) => l.diferencia_valorizada } : {}),
+  }, [verCostos])
   const lineasEnPantalla = usePaginaEnPantalla(`lineas-inventario-${id}`, ordenLineas.filas, [ordenLineas.orden])
 
   const resultados = useQuery({
@@ -533,7 +542,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
         <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
           <strong>{numero.format(conDiferencia.length)}</strong> de{' '}
           {numero.format(lineas.data?.length ?? 0)} productos contados no coinciden con el sistema.
-          {toma && (
+          {toma && verCostos && (
             <span>
               {' '}
               Al costo son {moneda.format(toma.diferencia_valorizada)}.
@@ -556,14 +565,16 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
                 <EncabezadoOrdenable columna="sistema" orden={ordenLineas} derecha className="hidden py-2.5 pl-3 text-right font-medium sm:table-cell">Sistema</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="contado" orden={ordenLineas} derecha className="py-2.5 pl-3 text-right font-medium">Contado</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="diferencia" orden={ordenLineas} derecha className="py-2.5 pl-3 text-right font-medium">Diferencia</EncabezadoOrdenable>
-                <EncabezadoOrdenable columna="costo" orden={ordenLineas} derecha className="hidden py-2.5 pl-3 text-right font-medium sm:table-cell">Al costo</EncabezadoOrdenable>
+                {verCostos && (
+                  <EncabezadoOrdenable columna="costo" orden={ordenLineas} derecha className="hidden py-2.5 pl-3 text-right font-medium sm:table-cell">Al costo</EncabezadoOrdenable>
+                )}
                 <th className="px-3 py-2.5 sm:px-5" />
               </tr>
             </thead>
             <tbody className="divide-y divide-piedra-100">
               {lineas.data?.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-piedra-400">
+                  <td colSpan={verCostos ? 6 : 5} className="px-5 py-10 text-center text-piedra-400">
                     Todavía no se contó nada.
                   </td>
                 </tr>
@@ -572,6 +583,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
                 <FilaConteo
                   key={l.id}
                   l={l}
+                  verCostos={verCostos}
                   puedeQuitar={abiertaLaToma && puedeInventariar}
                   onQuitar={() => quitar.mutate(l.id)}
                 />
@@ -585,7 +597,7 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
       {cerrando && toma && (
         <ModalCierre
           conDiferencia={conDiferencia.length}
-          valorizado={toma.diferencia_valorizada}
+          valorizado={verCostos ? toma.diferencia_valorizada : null}
           cerrando={cerrar.isPending}
           resultado={cerrar.data ?? null}
           onCerrar={() => cerrar.mutate()}
@@ -602,10 +614,12 @@ function Contando({ id, onSalir }: { id: string; onSalir: () => void }) {
 
 function FilaConteo({
   l,
+  verCostos,
   puedeQuitar,
   onQuitar,
 }: {
   l: LineaConteo
+  verCostos: boolean
   puedeQuitar: boolean
   onQuitar: () => void
 }) {
@@ -635,9 +649,11 @@ function FilaConteo({
       >
         {dif === 0 ? '—' : `${dif > 0 ? '+' : ''}${numero.format(dif)}`}
       </td>
-      <td className="hidden py-2 pl-3 text-right tabular-nums text-piedra-500 sm:table-cell">
-        {dif === 0 ? '—' : moneda.format(Number(l.diferencia_valorizada))}
-      </td>
+      {verCostos && (
+        <td className="hidden py-2 pl-3 text-right tabular-nums text-piedra-500 sm:table-cell">
+          {dif === 0 ? '—' : moneda.format(Number(l.diferencia_valorizada))}
+        </td>
+      )}
       <td className="px-3 py-2 text-right sm:px-5">
         {puedeQuitar && (
           <button onClick={onQuitar} className="text-xs text-piedra-400 hover:text-red-600">
@@ -659,7 +675,8 @@ function ModalCierre({
   onListo,
 }: {
   conDiferencia: number
-  valorizado: number
+  /** Nulo: quien cierra no puede ver costos. */
+  valorizado: number | null
   cerrando: boolean
   resultado: number | null
   onCerrar: () => void
@@ -674,8 +691,13 @@ function ModalCierre({
             <h2 className="font-semibold text-tinta">Cerrar la toma</h2>
             <p className="mt-2 text-sm text-piedra-600">
               Se van a generar <strong>{numero.format(conDiferencia)} ajustes</strong> de stock, uno
-              por cada producto que no coincide. Al costo representan{' '}
-              <strong>{moneda.format(valorizado)}</strong>.
+              por cada producto que no coincide.
+              {valorizado !== null && (
+                <>
+                  {' '}
+                  Al costo representan <strong>{moneda.format(valorizado)}</strong>.
+                </>
+              )}
             </p>
             <p className="mt-2 rounded-lg bg-piedra-50 px-3 py-2 text-xs text-piedra-600">
               Los ajustes se calculan contra la diferencia encontrada <strong>al contar</strong>, no

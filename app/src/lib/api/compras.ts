@@ -376,13 +376,14 @@ export async function altaRapidaDeProducto(p: {
   const { data, error } = await supabase
     .from('producto')
     .insert({ ...p, codigo: p.codigo.trim(), nombre_interno: sinEspaciosDeMas(p.nombre_interno) })
-    .select('id, codigo, nombre_interno, costo, alicuota_iva_id')
-    .single<{ id: string; codigo: string; nombre_interno: string; costo: number | null; alicuota_iva_id: number }>()
+    .select('id, codigo, nombre_interno, alicuota_iva_id')
+    .single<{ id: string; codigo: string; nombre_interno: string; alicuota_iva_id: number }>()
   if (error) {
     if (error.code === '23505') throw new Error(`Ya hay un producto con el código ${p.codigo.trim()}.`)
     throw new Error(error.message)
   }
-  return { ...data, producto_id: data.id }
+  // Recién creado: todavía no tiene costo.
+  return { ...data, producto_id: data.id, costo: null }
 }
 
 /*

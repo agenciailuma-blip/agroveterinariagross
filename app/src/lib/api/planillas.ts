@@ -19,15 +19,15 @@ import type { Registro } from '@/lib/importacion/comparar'
 const porNombre = (campo: string) => (a: Registro, b: Registro) =>
   String(a[campo] ?? '').localeCompare(String(b[campo] ?? ''), 'es')
 
-export async function bajarPlanillaDeProductos(): Promise<number> {
+export async function bajarPlanillaDeProductos(verCostos: boolean): Promise<number> {
   const [productos, categorias] = await Promise.all([
-    productosActuales(),
+    productosActuales(verCostos),
     supabase.from('categoria').select('id, nombre, padre_id').is('eliminado_en', null),
   ])
   if (categorias.error) throw new Error(categorias.error.message)
   const arbol = new Map((categorias.data as Categoria[]).map((c) => [c.id, c]))
   productos.sort(porNombre('nombre_interno'))
-  await bajarPlanilla('productos', PRODUCTOS, columnasDeProductos(arbol), productos)
+  await bajarPlanilla('productos', PRODUCTOS, columnasDeProductos(arbol, verCostos), productos)
   return productos.length
 }
 

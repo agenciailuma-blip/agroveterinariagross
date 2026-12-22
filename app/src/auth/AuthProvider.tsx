@@ -1,7 +1,9 @@
-import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { olvidarLoConsultado } from '@/auth/olvidar'
 
 interface PerfilUsuario {
   id: string
@@ -82,6 +84,7 @@ function esFalloDeRed(mensaje: string) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient()
   const [session, setSession] = useState<Session | null>(null)
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -210,11 +213,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     guardarEnCache(userId, nuevo)
   }, [])
 
+  // De quién es lo que hay en memoria.
+  const duenio = useRef<string | null>(null)
+
   useEffect(() => {
     let vigente = true
 
     supabase.auth.getSession().then(async ({ data }) => {
       if (!vigente) return
+      duenio.current ??= data.session?.user.id ?? null
       setSession(data.session)
       if (data.session) await cargarPerfil(data.session.user.id)
       setCargando(false)
@@ -222,6 +229,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange(async (evento, nuevaSession) => {
       if (!vigente) return
+      const quien = nuevaSession?.user.id ?? null
+      if (duenio.current !== quien) olvidarLoConsultado(qc, !!quien)
+      duenio.current = quien
       setSession(nuevaSession)
       if (nuevaSession) {
         // Al refrescarse el token no hace falta releer el perfil: es la
@@ -238,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sub.subscription.unsubscribe()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cargarPerfil])
+  }, [cargarPerfil, qc])
 
   // Al volver la conexión se revalida el perfil, para que un cambio de
   // permisos hecho mientras estaba desconectada llegue enseguida.

@@ -9,6 +9,7 @@ import type { FiltroStock } from '@/lib/api/stock'
 import { ESTADO_STOCK, moneda, numero } from '@/lib/tipos'
 import EncabezadoOrdenable from '@/components/EncabezadoOrdenable'
 import { useOrden } from '@/lib/useOrden'
+import { puedeVerCostos } from '@/lib/costos'
 import { usePaginaEnPantalla } from '@/lib/usePagina'
 import Paginador from '@/components/Paginador'
 import type { Columnas } from '@/lib/orden'
@@ -57,6 +58,8 @@ export default function Stock() {
   }, [texto])
 
   const puedeVer = tienePermiso('stock.ver')
+  // «Reponer costaría» deja sacar el costo: sólo para quien puede verlo.
+  const verCostos = puedeVerCostos(tienePermiso)
 
   const depositos = useQuery({ queryKey: ['depositos'], queryFn: listarDepositos, enabled: puedeVer })
   const activos = (depositos.data ?? []).filter((d) => d.activo)
@@ -89,15 +92,17 @@ export default function Stock() {
     quedan: (f) => Number(f.cantidad),
     avisa: (f) => Number(f.umbral_bajo),
     estado: (f) => ESTADO_STOCK[f.estado].etiqueta,
-    reponer: (f) => {
+  }
+  if (verCostos) {
+    columnasDeOrden.reponer = (f) => {
       const faltan = Math.max(0, f.umbral_bajo - (f.envase_id ? Number(f.disponible) : f.cantidad))
       return f.costo ? faltan * Number(f.costo) : null
-    },
+    }
   }
   for (const d of columnasPorDeposito) {
     columnasDeOrden[`deposito-${d.id}`] = (f) => porDeposito.data?.get(f.producto_id)?.get(d.id) ?? 0
   }
-  const orden = useOrden('stock', filas.data, columnasDeOrden, [porDeposito.data, columnasPorDeposito.length])
+  const orden = useOrden('stock', filas.data, columnasDeOrden, [porDeposito.data, columnasPorDeposito.length, verCostos])
   const enPantalla = usePaginaEnPantalla('stock', orden.filas, [filtro, debounced, deposito, orden.orden])
 
   if (!puedeVer) {
@@ -251,7 +256,9 @@ export default function Stock() {
                 ))}
                 <EncabezadoOrdenable columna="avisa" orden={orden} derecha className="hidden py-2.5 text-right font-medium sm:table-cell">Avisa en</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="estado" orden={orden} className="px-3 py-2.5 font-medium">Estado</EncabezadoOrdenable>
-                <EncabezadoOrdenable columna="reponer" orden={orden} derecha className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">Reponer costaría</EncabezadoOrdenable>
+                {verCostos && (
+                  <EncabezadoOrdenable columna="reponer" orden={orden} derecha className="hidden px-4 py-2.5 text-right font-medium sm:table-cell">Reponer costaría</EncabezadoOrdenable>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-piedra-100">
@@ -325,22 +332,24 @@ export default function Stock() {
                         {e.etiqueta}
                       </span>
                     </td>
-                    <td className="hidden px-4 py-2.5 text-right tabular-nums text-piedra-600 sm:table-cell">
-                      {costo === null ? (
-                        <span className="text-xs text-piedra-300">sin costo cargado</span>
-                      ) : (
-                        <>
-                          {moneda.format(costo)}
-                          <span className="ml-1 text-xs text-piedra-400">
-                            ({numero.format(faltan)})
-                          </span>
-                        </>
-                      )}
-                    </td>
+                    {verCostos && (
+                      <td className="hidden px-4 py-2.5 text-right tabular-nums text-piedra-600 sm:table-cell">
+                        {costo === null ? (
+                          <span className="text-xs text-piedra-300">sin costo cargado</span>
+                        ) : (
+                          <>
+                            {moneda.format(costo)}
+                            <span className="ml-1 text-xs text-piedra-400">
+                              ({numero.format(faltan)})
+                            </span>
+                          </>
+                        )}
+                      </td>
+                    )}
                   </tr>
                   {abierto && (
                     <tr>
-                      <td colSpan={5 + columnasPorDeposito.length} className="px-3 pb-3">
+                      <td colSpan={(verCostos ? 5 : 4) + columnasPorDeposito.length} className="px-3 pb-3">
                         <HistorialDeStock
                           productoId={f.producto_id}
                           depositoId={deposito}

@@ -27,8 +27,6 @@ export interface ProductoLocal {
   nombre_interno: string
   nombre_publico: string | null
   precio_venta: number
-  costo: number | null
-  margen_sobre_costo: number | null
   unidad_medida: string
   alicuota_iva_id: number
   condicion_iva: string

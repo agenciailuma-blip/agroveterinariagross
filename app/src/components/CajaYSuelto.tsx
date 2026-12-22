@@ -31,9 +31,10 @@ interface Props {
   onCambio: (envaseId: string | null, cantidadPorEnvase: number | null) => void
   /** Sin permiso para crear productos no se pasa, y el botón no aparece. */
   onCrearSuelta?: () => void
+  verCostos: boolean
 }
 
-export default function CajaYSuelto({ productoId, envaseId, cantidadPorEnvase, onCambio, onCrearSuelta }: Props) {
+export default function CajaYSuelto({ productoId, envaseId, cantidadPorEnvase, onCambio, onCrearSuelta, verCostos }: Props) {
   const [buscando, setBuscando] = useState(false)
   const [texto, setTexto] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -69,7 +70,7 @@ export default function CajaYSuelto({ productoId, envaseId, cantidadPorEnvase, o
   const sugerido =
     envase.data && cantidadPorEnvase ? precioDividido(Number(envase.data.precio_venta), cantidadPorEnvase) : null
   const costoHeredado =
-    envase.data?.costo && cantidadPorEnvase && cantidadPorEnvase > 0
+    verCostos && envase.data?.costo && cantidadPorEnvase && cantidadPorEnvase > 0
       ? Number(envase.data.costo) / cantidadPorEnvase
       : null
 

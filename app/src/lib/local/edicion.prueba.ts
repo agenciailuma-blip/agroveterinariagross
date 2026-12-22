@@ -42,7 +42,7 @@ async function sembrar({ lista = null as string | null } = {}) {
 
   await db.producto.put({
     id: NUEVO, codigo: 'P-NUEVO', nombre_interno: 'Bolsa que sumó el cliente',
-    nombre_publico: null, precio_venta: 200, costo: null, margen_sobre_costo: null,
+    nombre_publico: null, precio_venta: 200,
     unidad_medida: 'unidad', alicuota_iva_id: 5, condicion_iva: 'gravado',
     categoria_id: null, marca_id: null, activo: true, revisado_en: null,
     actualizado_en: AHORA, eliminado_en: null, busqueda: 'bolsa',

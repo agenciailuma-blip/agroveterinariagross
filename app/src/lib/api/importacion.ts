@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { aPayloadImportacion } from '@/lib/importacion/planilla'
 import type { Campo } from '@/lib/importacion/planilla'
 
@@ -191,12 +192,24 @@ export async function todos(
 /*
   Con lo que vive en otras tablas —los códigos de barra, el aviso de
   stock propio, el envase del que sale— para poder compararlo y para
-  bajarlo en la planilla.
+  bajarlo en la planilla. El costo, sólo si se puede ver.
 */
-export function productosActuales() {
+export async function productosActuales(verCostos: boolean) {
+  const [productos, costos] = await Promise.all([losProductos(), verCostos ? losCostos() : null])
+  return costos ? productos.map((p) => ({ ...p, costo: costos.get(p.id as string) ?? null })) : productos
+}
+
+async function losCostos(): Promise<Map<string, number>> {
+  const filas = await todasLasFilas<{ producto_id: string; costo: number }>((desde, hasta) =>
+    supabase.from('vista_stock').select('producto_id, costo').not('costo', 'is', null).order('producto_id').range(desde, hasta),
+  )
+  return new Map(filas.map((f) => [f.producto_id, f.costo]))
+}
+
+function losProductos() {
   return todos(
     'producto',
-    `codigo, nombre_interno, nombre_publico, precio_venta, costo, unidad_medida, peso_kg,
+    `id, codigo, nombre_interno, nombre_publico, precio_venta, unidad_medida, peso_kg,
      unidades_por_bulto, es_producto_veterinario, requiere_receta, es_fitosanitario, categoria_id,
      cantidad_por_envase, alicuota:alicuota_iva_id(porcentaje), marca:marca_id(nombre),
      categoria:categoria_id(nombre), envase:envase_id(codigo),

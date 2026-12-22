@@ -1030,10 +1030,9 @@ export async function sinCostoHoy(filas: VendidoSinCosto[]): Promise<VendidoSinC
   for (let i = 0; i < filas.length; i += 150) {
     const ids = filas.slice(i, i + 150).map((f) => f.producto_id)
     const { data, error } = await supabase
-      .from('producto')
-      .select('id, codigo, nombre_interno')
-      .in('id', ids)
-      .is('eliminado_en', null)
+      .from('vista_stock')
+      .select('id:producto_id, codigo, nombre_interno')
+      .in('producto_id', ids)
       .or('costo.is.null,costo.lte.0')
     if (error) throw error
     hoy.push(...((data ?? []) as ProductoSinCostoHoy[]))

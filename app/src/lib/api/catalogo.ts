@@ -313,9 +313,50 @@ export interface UmbralDelProducto {
   propio: boolean
 }
 
-export async function obtenerProducto(id: string) {
+/*
+  Las columnas de la ficha, por su nombre y sin el costo ni el margen: esos
+  dos salen de `vista_stock`, que los entrega sólo a quien puede verlos.
+*/
+const COLUMNAS_DE_LA_FICHA =
+  'id, codigo, nombre_interno, nombre_publico, descripcion, categoria_id, marca_id, presentacion_id, rubro_arca_id, ' +
+  'proveedor_id, alicuota_iva_id, condicion_iva, precio_venta, unidad_medida, permite_fraccionamiento, precio_en_cada_venta, ' +
+  'es_producto_veterinario, requiere_receta, es_fitosanitario, controla_lote, controla_vencimiento, principio_activo, activo, ' +
+  'revisado_en, envase_id, cantidad_por_envase, peso_kg, unidades_por_bulto, dias_reposicion'
+
+type Costos = Pick<ProductoDetalle, 'costo' | 'margen_sobre_costo'>
+
+/**
+  El costo y el margen van en la ficha sólo si se pueden ver. Si no, los campos
+  no están: así guardar la ficha no los manda, y no borra un costo que quien
+  guarda no ve.
+*/
+export function conSusCostos(
+  producto: Omit<ProductoDetalle, keyof Costos>,
+  costos: Costos | null,
+  verCostos: boolean,
+): Partial<ProductoDetalle> {
+  if (!verCostos || !costos) return producto
+  return { ...producto, costo: costos.costo, margen_sobre_costo: costos.margen_sobre_costo }
+}
+
+/**
+  Al editar, el costo y el margen viajan sólo si quien guarda los cambió. El
+  permiso se lee al entrar: si se lo sacan con la app abierta, la base entrega
+  el costo vacío y guardar la ficha entera lo borraría.
+*/
+export function sinCostosSinTocar(
+  campos: Partial<ProductoDetalle>,
+  original: Partial<ProductoDetalle> | undefined,
+): Partial<ProductoDetalle> {
+  const r = { ...campos }
+  if (r.costo === original?.costo) delete r.costo
+  if (r.margen_sobre_costo === original?.margen_sobre_costo) delete r.margen_sobre_costo
+  return r
+}
+
+export async function obtenerProducto(id: string, verCostos: boolean) {
   const [producto, codigos, animales, etapas, umbralPropio, vigente, tienda] = await Promise.all([
-    supabase.from('producto').select('*').eq('id', id).single<ProductoDetalle>(),
+    supabase.from('producto').select(COLUMNAS_DE_LA_FICHA).eq('id', id).single<Omit<ProductoDetalle, keyof Costos>>(),
     supabase
       .from('producto_codigo_barra')
       .select('id, codigo, es_principal')
@@ -331,9 +372,9 @@ export async function obtenerProducto(id: string) {
       .maybeSingle<{ bajo: number; critico: number }>(),
     supabase
       .from('vista_stock')
-      .select('umbral_bajo, umbral_critico')
+      .select('umbral_bajo, umbral_critico, costo, margen_sobre_costo')
       .eq('producto_id', id)
-      .maybeSingle<{ umbral_bajo: number; umbral_critico: number }>(),
+      .maybeSingle<{ umbral_bajo: number; umbral_critico: number } & Costos>(),
     /*
       Cómo está en la tienda online. Si esa consulta falla, la ficha se
       abre igual: no poder ver la línea de la tienda no puede impedir
@@ -345,6 +386,8 @@ export async function obtenerProducto(id: string) {
   ])
 
   if (producto.error) throw new Error(producto.error.message)
+  // Sin el costo la ficha se abriría como si no tuviera: mejor que avise.
+  if (verCostos && vigente.error) throw new Error(vigente.error.message)
 
   const umbral: UmbralDelProducto = {
     bajo: Number(umbralPropio.data?.bajo ?? vigente.data?.umbral_bajo ?? 0),
@@ -353,7 +396,7 @@ export async function obtenerProducto(id: string) {
   }
 
   return {
-    producto: producto.data,
+    producto: conSusCostos(producto.data, vigente.data, verCostos),
     codigosBarra: codigos.data ?? [],
     animales: (animales.data ?? []).map((a) => a.animal_id as string),
     etapas: (etapas.data ?? []).map((e) => e.etapa_vida_id as string),
@@ -672,24 +715,27 @@ export async function buscarEnvases(texto: string, excluir: string | null): Prom
   if (!limpio) return []
   const patron = `%${limpio.replace(/[%_]/g, '')}%`
   let q = supabase
-    .from('producto')
-    .select('id, codigo, nombre_interno, precio_venta, costo')
-    .is('eliminado_en', null)
+    .from('vista_stock')
+    .select('id:producto_id, codigo, nombre_interno, precio_venta, costo')
     .or(`codigo.ilike.${patron},nombre_interno.ilike.${patron}`)
     .order('nombre_interno')
     .limit(8)
-  if (excluir) q = q.neq('id', excluir)
+  if (excluir) q = q.neq('producto_id', excluir)
   const { data, error } = await q
   if (error) throw new Error(error.message)
   return (data ?? []) as EnvasePosible[]
 }
 
+/** El nombre sale de `producto`, que tiene también los dados de baja; el costo, de `vista_stock`, sólo si se puede ver. */
 export async function obtenerEnvase(id: string): Promise<EnvasePosible | null> {
-  const { data, error } = await supabase
-    .from('producto')
-    .select('id, codigo, nombre_interno, precio_venta, costo')
-    .eq('id', id)
-    .maybeSingle<EnvasePosible>()
-  if (error) throw new Error(error.message)
-  return data
+  const [envase, costo] = await Promise.all([
+    supabase
+      .from('producto')
+      .select('id, codigo, nombre_interno, precio_venta')
+      .eq('id', id)
+      .maybeSingle<Omit<EnvasePosible, 'costo'>>(),
+    supabase.from('vista_stock').select('costo').eq('producto_id', id).maybeSingle<{ costo: number | null }>(),
+  ])
+  if (envase.error) throw new Error(envase.error.message)
+  return envase.data && { ...envase.data, costo: costo.data?.costo ?? null }
 }

@@ -63,6 +63,8 @@ interface Props {
     la base va a rechazar es peor que no ofrecerlo.
   */
   puedeUmbrales: boolean
+  /** Sin permiso no se muestran el costo ni el margen, y guardar no los toca. */
+  verCostos: boolean
   onReferenciaCreada: (grupo: keyof Referencias, nueva: Referencia) => void
   /** Cómo está en la tienda lo GUARDADO. null en un producto nuevo. */
   enTienda: EstadoEnTienda | null
@@ -132,6 +134,7 @@ export default function ProductoEditor({
   onCancelar,
   onDarDeBaja,
   puedeUmbrales,
+  verCostos,
   onReferenciaCreada,
   enTienda,
   tiendaPendiente,
@@ -273,7 +276,7 @@ export default function ProductoEditor({
           </Campo>
         </Seccion>
 
-        <Seccion titulo="Precio y rentabilidad">
+        <Seccion titulo={verCostos ? 'Precio y rentabilidad' : 'Precio'}>
           <Campo etiqueta="Precio de venta (con IVA)">
             <input
               type="number"
@@ -284,51 +287,55 @@ export default function ProductoEditor({
               className={`${claseInput} text-right tabular-nums`}
             />
           </Campo>
-          <Campo etiqueta="Costo (con IVA)">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={estado.campos.costo ?? ''}
-              onChange={(e) => set({ costo: e.target.value === '' ? null : Number(e.target.value) })}
-              className={`${claseInput} text-right tabular-nums`}
-            />
-          </Campo>
-          <Campo etiqueta="Margen sobre costo">
-            <div className="relative">
-              <input
-                type="number"
-                step="0.5"
-                value={estado.campos.margen_sobre_costo ?? ''}
-                onChange={(e) =>
-                  set({
-                    margen_sobre_costo: e.target.value === '' ? null : Number(e.target.value),
-                  })
-                }
-                className={`${claseInput} pr-6 text-right tabular-nums`}
-                placeholder="—"
-              />
-              <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-piedra-400">
-                %
-              </span>
-            </div>
-          </Campo>
-          <div className="col-span-1 flex items-end">
-            <button
-              type="button"
-              disabled={!puedeCalcular}
-              onClick={() =>
-                set({
-                  precio_venta:
-                    Math.round(costo! * (1 + estado.campos.margen_sobre_costo! / 100) * 100) / 100,
-                })
-              }
-              className="w-full rounded-lg bg-marca-50 px-2 py-1.5 text-xs font-medium text-marca-700 ring-1 ring-marca-200 hover:bg-marca-100 disabled:opacity-40"
-              title="Lleva el precio al que corresponde por costo y margen"
-            >
-              Calcular precio
-            </button>
-          </div>
+          {verCostos && (
+            <>
+              <Campo etiqueta="Costo (con IVA)">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={estado.campos.costo ?? ''}
+                  onChange={(e) => set({ costo: e.target.value === '' ? null : Number(e.target.value) })}
+                  className={`${claseInput} text-right tabular-nums`}
+                />
+              </Campo>
+              <Campo etiqueta="Margen sobre costo">
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={estado.campos.margen_sobre_costo ?? ''}
+                    onChange={(e) =>
+                      set({
+                        margen_sobre_costo: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className={`${claseInput} pr-6 text-right tabular-nums`}
+                    placeholder="—"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm text-piedra-400">
+                    %
+                  </span>
+                </div>
+              </Campo>
+              <div className="col-span-1 flex items-end">
+                <button
+                  type="button"
+                  disabled={!puedeCalcular}
+                  onClick={() =>
+                    set({
+                      precio_venta:
+                        Math.round(costo! * (1 + estado.campos.margen_sobre_costo! / 100) * 100) / 100,
+                    })
+                  }
+                  className="w-full rounded-lg bg-marca-50 px-2 py-1.5 text-xs font-medium text-marca-700 ring-1 ring-marca-200 hover:bg-marca-100 disabled:opacity-40"
+                  title="Lleva el precio al que corresponde por costo y margen"
+                >
+                  Calcular precio
+                </button>
+              </div>
+            </>
+          )}
 
           {/*
             El precio es siempre el valor guardado. El margen no lo
@@ -656,6 +663,7 @@ export default function ProductoEditor({
             cantidadPorEnvase={estado.campos.cantidad_por_envase ?? null}
             onCambio={(envase_id, cantidad_por_envase) => set({ envase_id, cantidad_por_envase })}
             onCrearSuelta={onCrearSuelta}
+            verCostos={verCostos}
           />
         </Seccion>
 

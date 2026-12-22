@@ -79,7 +79,7 @@ function volverASubir<C extends string>(filas: unknown[][], def: DefinicionPlani
 }
 
 describe('productos: bajar y volver a subir sin tocar', () => {
-  const columnas = columnasDeProductos(categorias)
+  const columnas = columnasDeProductos(categorias, true)
   const hoja = armarHoja(PRODUCTOS, columnas, productos)
 
   it('cada columna se reconoce como su campo', () => {
@@ -101,6 +101,14 @@ describe('productos: bajar y volver a subir sin tocar', () => {
     const { preparadas } = volverASubir(tocada, PRODUCTOS)
     const cambios = clasificar(preparadas, productos, COMPARADOR_PRODUCTOS).existentes.flatMap((e) => e.cambios)
     expect(cambios.map((x) => x.grupo)).toEqual(['precio'])
+  })
+
+  it('sin permiso para ver costos no baja el costo, y volver a subirla no lo cambia', () => {
+    const sinCosto = armarHoja(PRODUCTOS, columnasDeProductos(categorias, false), productos)
+    expect(sinCosto[0]).toHaveLength(hoja[0].length - 1)
+    const { mapeo, preparadas } = volverASubir(sinCosto, PRODUCTOS)
+    expect(Object.values(mapeo)).not.toContain('costo')
+    expect(clasificar(preparadas, productos, COMPARADOR_PRODUCTOS).existentes.flatMap((e) => e.cambios)).toEqual([])
   })
 
   it('la categoría baja con toda su rama', () => {
@@ -164,7 +172,7 @@ describe('proveedores: bajar y volver a subir sin tocar', () => {
 
 describe('el archivo de Excel de verdad', () => {
   it('los números vuelven como números, y el peso de 0,125 no se vuelve 125', async () => {
-    const hoja = armarHoja(PRODUCTOS, columnasDeProductos(categorias), productos)
+    const hoja = armarHoja(PRODUCTOS, columnasDeProductos(categorias, true), productos)
     const archivo = await aExcel(hoja)
     const [leida] = await leerExcel(archivo)
     const { preparadas } = volverASubir(leida.data as unknown[][], PRODUCTOS)

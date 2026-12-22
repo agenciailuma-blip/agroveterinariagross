@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { liveQuery } from 'dexie'
 import { db } from '@/lib/local/db'
 import { hayDatosLocales } from '@/lib/local/consultas'
-import { avisosDeLaCola, pendientes, recuperarHuerfanas, sincronizar } from '@/lib/local/sync'
+import { avisosDeLaCola, borrarCostosGuardados, pendientes, recuperarHuerfanas, sincronizar } from '@/lib/local/sync'
 import { useQueryClient } from '@tanstack/react-query'
 import { entregarALaCaja, guardarLoQueLlego, ponerseAEscuchar } from '@/lib/local/red'
 import type { EntregaALaCaja, MensajeDelLocal } from '@/lib/local/red'
@@ -215,6 +215,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     mostrador funciona sin conexión" se cumpla entero.
     ─────────────────────────────────────────────────────────────
   */
+
+  useEffect(() => {
+    borrarCostosGuardados().catch((e) => console.error('No se pudieron borrar los costos guardados en la PC:', e))
+  }, [])
 
   // La terminal de la caja se pone a escuchar y queda escuchando: no
   // depende de que haya o no internet, porque el día que se corte no

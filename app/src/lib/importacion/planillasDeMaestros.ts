@@ -33,7 +33,8 @@ export function rutaDeCategoria(id: string | null, categorias: Map<string, Categ
   return ruta
 }
 
-export function columnasDeProductos(categorias: Map<string, Categoria>): Columna<Campo, Registro>[] {
+/** Sin permiso para ver costos la columna no va: subirla así deja los costos como están. */
+export function columnasDeProductos(categorias: Map<string, Categoria>, verCostos: boolean): Columna<Campo, Registro>[] {
   const nivel = (n: number) => (r: Registro) => rutaDeCategoria((r.categoria_id as string | null) ?? null, categorias)[n] ?? null
   const umbral = (r: Registro) => uno(r.umbral as { bajo: unknown; critico: unknown } | null)
   return [
@@ -41,7 +42,7 @@ export function columnasDeProductos(categorias: Map<string, Categoria>): Columna
     { campo: 'nombre_interno', valor: (r) => r.nombre_interno as string, ancho: 40 },
     { campo: 'nombre_publico', valor: (r) => (r.nombre_publico as string | null) ?? null, ancho: 40 },
     { campo: 'precio_venta', valor: (r) => numeroDe(r.precio_venta), ancho: 14 },
-    { campo: 'costo', valor: (r) => numeroDe(r.costo), ancho: 12 },
+    ...(verCostos ? [{ campo: 'costo' as const, valor: (r: Registro) => numeroDe(r.costo), ancho: 12 }] : []),
     {
       campo: 'alicuota_porcentaje',
       valor: (r) => numeroDe(uno(r.alicuota as { porcentaje: unknown } | null)?.porcentaje),

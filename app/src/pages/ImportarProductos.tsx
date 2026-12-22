@@ -16,6 +16,7 @@ import {
 } from '@/lib/importacion/planilla'
 import type { Campo, FilaImportada } from '@/lib/importacion/planilla'
 import { aFilasDelArchivo, importarProductos, productosActuales } from '@/lib/api/importacion'
+import { puedeVerCostos } from '@/lib/costos'
 import {
   aOpciones,
   armarEnvio,
@@ -30,6 +31,8 @@ import type { ResumenImportacion } from '@/lib/api/importacion'
 import { numero } from '@/lib/tipos'
 import { barraDeAvance } from '@/estilos'
 import { Dato, ElegirArchivo, Mapeo } from '@/components/importacion/Piezas'
+
+const CAMPOS_SIN_COSTO = Object.fromEntries(Object.entries(CAMPOS).filter(([c]) => c !== 'costo')) as typeof CAMPOS
 
 /*
   Importación del catálogo.
@@ -57,6 +60,7 @@ export default function ImportarProductos() {
   const [opciones, setOpciones] = useState<EstadoOpciones>(opcionesIniciales)
 
   const puedeImportar = tienePermiso('productos.crear')
+  const verCostos = puedeVerCostos(tienePermiso)
 
   /*
     Toma una hoja y decide dónde arranca la tabla. Se usa al abrir el
@@ -73,7 +77,10 @@ export default function ImportarProductos() {
     // En Excel las filas se cuentan desde 1, y los datos empiezan
     // justo después del encabezado.
     setPrimeraLinea(fila + 2)
-    setMapeo(proponerMapeo(cabecera))
+    const propuesto = proponerMapeo(cabecera)
+    // Quien no ve los costos tampoco los pisa con una planilla: no sabría qué cambia.
+    if (!verCostos) for (const i in propuesto) if (propuesto[i] === 'costo') propuesto[i] = null
+    setMapeo(propuesto)
   }
 
   const abrir = useMutation({
@@ -114,8 +121,8 @@ export default function ImportarProductos() {
     a leer con cada archivo: entre una planilla y otra pudo cambiar.
   */
   const actuales = useQuery({
-    queryKey: ['productos-actuales', archivo?.name, archivo?.lastModified],
-    queryFn: productosActuales,
+    queryKey: ['productos-actuales', verCostos, archivo?.name, archivo?.lastModified],
+    queryFn: () => productosActuales(verCostos),
     enabled: !!archivo,
     staleTime: 0,
   })
@@ -235,7 +242,7 @@ export default function ImportarProductos() {
           </div>
 
           <Mapeo
-            campos={CAMPOS}
+            campos={verCostos ? CAMPOS : CAMPOS_SIN_COSTO}
             obligatorios={OBLIGATORIOS}
             encabezados={encabezados}
             crudas={crudas}

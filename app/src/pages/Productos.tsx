@@ -12,10 +12,12 @@ import {
   listarProductosDeBaja,
   obtenerProducto,
   restaurarProductos,
+  sinCostosSinTocar,
 } from '@/lib/api/catalogo'
 import type { FilaListado, FiltroWeb, Referencias } from '@/lib/api/catalogo'
 import { listarDepositos, stockPorDeposito } from '@/lib/api/depositos'
 import ProductoEditor from '@/components/ProductoEditor'
+import { puedeVerCostos } from '@/lib/costos'
 import { siguienteCodigo } from '@/lib/api/codigos'
 import SubirFotos from '@/components/SubirFotos'
 import BuscarFotos from '@/components/BuscarFotos'
@@ -108,6 +110,7 @@ export default function Productos() {
   const inputBusqueda = useRef<HTMLInputElement>(null)
 
   const puedeEditar = tienePermiso('productos.editar')
+  const verCostos = puedeVerCostos(tienePermiso)
   const puedeCrear = tienePermiso('productos.crear')
   const puedeDarDeBaja = tienePermiso('productos.eliminar')
 
@@ -276,8 +279,8 @@ export default function Productos() {
   })
 
   const detalle = useQuery({
-    queryKey: ['producto', seleccionado],
-    queryFn: () => obtenerProducto(seleccionado!),
+    queryKey: ['producto', seleccionado, verCostos],
+    queryFn: () => obtenerProducto(seleccionado!, verCostos),
     enabled: !!seleccionado,
   })
 
@@ -340,7 +343,7 @@ export default function Productos() {
     mutationFn: async ({ marcarRevisado }: { marcarRevisado: boolean; avanzar: boolean }) =>
       guardarProducto({
         id: creando ? undefined : (seleccionado ?? undefined),
-        campos: form.campos,
+        campos: creando ? form.campos : sinCostosSinTocar(form.campos, detalle.data?.producto),
         codigosBarra: form.codigosBarra,
         animales: form.animales,
         etapas: form.etapas,
@@ -518,7 +521,7 @@ export default function Productos() {
         </div>
         <div className="flex flex-wrap gap-2">
           {/* Para mirar y de plantilla: se cambia en Excel y se sube con «Importar planilla». */}
-          <BotonBajarPlanilla bajar={bajarPlanillaDeProductos} />
+          <BotonBajarPlanilla bajar={() => bajarPlanillaDeProductos(verCostos)} />
           {puedeCrear && (
             <>
               <Link
@@ -1029,6 +1032,18 @@ export default function Productos() {
           <div className="w-full overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-borde xl:w-[36rem] xl:shrink-0">
             {detalle.isPending && !creando ? (
               <p className="p-8 text-center text-sm text-piedra-400">Cargando producto…</p>
+            ) : detalle.isError && !detalle.data && !creando ? (
+              <div role="alert" className="space-y-3 p-8 text-center text-sm">
+                <p className="text-red-700">No se pudo abrir el producto. Fijate si hay internet y probá de nuevo.</p>
+                <div className="flex justify-center gap-2">
+                  <button type="button" onClick={() => void detalle.refetch()} disabled={detalle.isFetching} className={boton.principal}>
+                    {detalle.isFetching ? 'Abriendo…' : 'Reintentar'}
+                  </button>
+                  <button type="button" onClick={cerrar} className={boton.secundario}>
+                    Cerrar
+                  </button>
+                </div>
+              </div>
             ) : (
               <ProductoEditor
                 referencias={referencias.data}
@@ -1037,6 +1052,7 @@ export default function Productos() {
                 stockActual={filaActual?.cantidad ?? 0}
                 porDeposito={porDeposito}
                 puedeUmbrales={tienePermiso('stock.configurar_umbrales')}
+                verCostos={verCostos}
                 esNuevo={creando}
                 guardando={guardar.isPending}
                 error={errorGuardado}
