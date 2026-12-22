@@ -1,6 +1,6 @@
 ---
 tags: [spec, mayorista]
-estado: programada (22/12, app 0.38.0), falta aplicar la migración
+estado: programada (22/12, app 0.38.0), migración aplicada, falta publicar
 pedido: 2026-12-22
 ---
 
