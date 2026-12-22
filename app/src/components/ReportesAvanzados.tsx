@@ -1,3 +1,4 @@
+import { usePeriodo, type PeriodoElegido } from '@/lib/usePeriodo'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { hoyEnObera, sumarDias } from '@/lib/api/cheques'
@@ -73,6 +74,12 @@ import {
   type BarraDeVentas,
   type ClienteQueNoVuelve,
   type VentasDeCanal,
+  type VentasDelPeriodo as VentasTraidas,
+  type Parte,
+  CANALES_DE,
+  listadoDeLaParte,
+  sufijo,
+  ventasDeLaParte,
 } from '@/lib/api/reportes'
 import { useAuth } from '@/auth/AuthProvider'
 import Variacion from '@/components/Variacion'
@@ -289,7 +296,7 @@ function CuantoDuraElStock({ m }: { m: Mercaderia }) {
     <section className="space-y-3">
       <Encabezado
         titulo="Cuánto dura el stock"
-        detalle={`Para cuántos días alcanza, al ritmo de venta de los últimos ${dias} días`}
+        detalle={`Para cuántos días alcanza, al ritmo de venta de los últimos ${dias} días. Cuenta todo lo que sale, también lo del mayorista.`}
         bajar={ventas.isSuccess ? () => bajarListado(`duracion-del-stock-${m.hoy}.xlsx`, duracionAListado(filas, dias)) : undefined}
       />
 
@@ -379,10 +386,10 @@ function Alcanza({ dias }: { dias: number }) {
 
 /* ═══════════════════════ Las ventas ═══════════════════════ */
 
-export function ReporteVentas() {
+export function ReporteVentas({ parte, compartido }: { parte: Parte; compartido?: PeriodoElegido }) {
   const hoy = hoyEnObera()
-  const [periodo, setPeriodo] = useState<Periodo | 'otro'>('este_mes')
-  const [propio, setPropio] = useState(() => rangoDe('este_mes', hoy))
+  const suelto = usePeriodo()
+  const { periodo, setPeriodo, propio, setPropio } = compartido ?? suelto
   const [corte, setCorte] = useState<CorteDeMargen>('producto')
 
   const { desde, hasta } = periodo === 'otro' ? propio : rangoDe(periodo, hoy)
@@ -393,6 +400,8 @@ export function ReporteVentas() {
     queryFn: () => obtenerVentas(desde, hasta),
     enabled: valido,
   })
+  // La consulta trae los tres canales; se queda con los de esta parte.
+  const propias = useMemo(() => (datos.data ? ventasDeLaParte(datos.data, parte) : null), [datos.data, parte])
 
   // El período contra el que se compara, y desde cuándo hay ventas en el
   // sistema (sale de la mercadería, que ya se pide en la otra pestaña).
@@ -413,7 +422,7 @@ export function ReporteVentas() {
         : !completo
       ? { estado: 'antes_del_sistema', ...anterior }
       : datosAnteriores.isSuccess
-        ? { estado: 'listo', ...anterior, canales: datosAnteriores.data.canales }
+        ? { estado: 'listo', ...anterior, canales: ventasDeLaParte(datosAnteriores.data, parte).canales }
         : null
 
   return (
@@ -444,7 +453,10 @@ export function ReporteVentas() {
         )}
         {valido && (
           <p className="text-xs text-piedra-500">
-            Del {fechaCorta(desde)} al {fechaCorta(hasta)}. Ventas cobradas, con las devoluciones ya restadas.
+            Del {fechaCorta(desde)} al {fechaCorta(hasta)}.{' '}
+            {parte === 'mayorista'
+              ? 'Pedidos facturados, con las devoluciones ya restadas. Cuánto de eso ya se cobró está en Resumen.'
+              : 'Ventas cobradas, con las devoluciones ya restadas.'}
             {anterior && contra?.estado === 'listo' && (
               <> Comparado con el {fechaCorta(anterior.desde)} al {fechaCorta(anterior.hasta)}.</>
             )}
@@ -460,8 +472,8 @@ export function ReporteVentas() {
         <p className="text-sm text-piedra-400">Buscando…</p>
       ) : datos.isError ? (
         <NoSePudo e={datos.error} que="las ventas" />
-      ) : (
-        <VentasDelPeriodo datos={datos.data} contra={contra} desde={desde} hasta={hasta} corte={corte} setCorte={setCorte} />
+      ) : propias && (
+        <VentasDelPeriodo parte={parte} datos={propias} contra={contra} desde={desde} hasta={hasta} corte={corte} setCorte={setCorte} />
       )}
     </div>
   )
@@ -492,6 +504,7 @@ function compararCon(
 }
 
 function VentasDelPeriodo({
+  parte,
   datos,
   contra,
   desde,
@@ -499,15 +512,16 @@ function VentasDelPeriodo({
   corte,
   setCorte,
 }: {
-  datos: Awaited<ReturnType<typeof obtenerVentas>>
+  parte: Parte
+  datos: VentasTraidas
   contra: Contra | null
   desde: string
   hasta: string
   corte: CorteDeMargen
   setCorte: (c: CorteDeMargen) => void
 }) {
-  const canales = ventasPorCanal(datos.canales)
-  const online = canales.find((c) => c.canal === 'online')!
+  const canales = ventasPorCanal(datos.canales, CANALES_DE[parte])
+  const online = canales.find((c) => c.canal === 'online')
   const topOnline = masVendidos(datos.lineas, 'online')
   const rubros = ventasPorRubro(datos.lineas, datos.rubros)
   const sinRubro = rubros.find((r) => r.id === null)
@@ -520,35 +534,35 @@ function VentasDelPeriodo({
     <>
       {/* ─── El total del período, contra el anterior ─── */}
       <section className="space-y-3">
-        <Encabezado titulo="Total del período" detalle="Todos los canales juntos" />
+        <Encabezado titulo="Total del período" detalle={parte === 'mayorista' ? 'Los pedidos mayoristas facturados' : 'El local y la tienda online, sin el mayorista'} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Dato
             titulo="Vendido"
             valor={moneda.format(total.neto)}
-            detalle="cobrado menos devuelto"
+            detalle={parte === 'mayorista' ? 'facturado menos devuelto' : 'cobrado menos devuelto'}
             comparacion={compararCon(contra, total.neto, (c) => totalDelPeriodo(c).neto)}
           />
           <Dato
-            titulo="Ventas"
+            titulo={parte === 'mayorista' ? 'Pedidos' : 'Ventas'}
             valor={numero.format(total.ventas)}
-            detalle="cobradas"
+            detalle={parte === 'mayorista' ? 'facturados' : 'cobradas'}
             comparacion={compararCon(contra, total.ventas, (c) => totalDelPeriodo(c).ventas)}
           />
           <Dato
             titulo="Ticket promedio"
             valor={total.ticket === null ? '—' : moneda.format(total.ticket)}
-            detalle="lo que deja cada venta"
+            detalle={parte === 'mayorista' ? 'por cada pedido' : 'lo que deja cada venta'}
             comparacion={compararCon(contra, total.ticket, (c) => totalDelPeriodo(c).ticket)}
           />
         </div>
         {/* La clave vuelve a cero la barra tocada al cambiar de período. */}
-        <GraficoDeVentas key={`${desde}|${hasta}`} desde={desde} hasta={hasta} anterior={contra?.estado === 'listo' ? contra : null} />
+        <GraficoDeVentas key={`${desde}|${hasta}`} desde={desde} hasta={hasta} anterior={contra?.estado === 'listo' ? contra : null} parte={parte} />
       </section>
 
-      {/* ─── Por canal: el local, la tienda online y el mayorista ─── */}
-      <section className="space-y-3">
-        <Encabezado titulo="Ventas por canal" detalle="El local, la tienda online y el mayorista" />
-        <div className="grid gap-3 sm:grid-cols-3">
+      {/* ─── Por canal: el local y la tienda online. El mayorista es uno solo. ─── */}
+      {canales.length > 1 && <section className="space-y-3">
+        <Encabezado titulo="Ventas por canal" detalle="El local y la tienda online" />
+        <div className="grid gap-3 sm:grid-cols-2">
           {canales.map((c) => (
             <div key={c.canal} className={`${tarjeta} p-5`}>
               <p className="text-xs font-medium tracking-wide text-piedra-400 uppercase">{c.nombre}</p>
@@ -571,7 +585,7 @@ function VentasDelPeriodo({
           ))}
         </div>
 
-        {online.ventas > 0 && (
+        {online && online.ventas > 0 && (
           <>
             <h3 className="pt-2 text-sm font-medium text-tinta">Lo más vendido online</h3>
             <Tabla
@@ -588,14 +602,14 @@ function VentasDelPeriodo({
             />
           </>
         )}
-      </section>
+      </section>}
 
       {/* ─── Por rubro de ARCA ─── */}
       <section className="space-y-3">
         <Encabezado
           titulo="Ventas por rubro de ARCA"
           detalle="Por actividad, como la separa el contador"
-          bajar={() => bajarListado(`ventas-por-rubro-${tramo}.xlsx`, rubrosAListado(rubros, desde, hasta))}
+          bajar={() => bajarListado(`ventas-por-rubro${sufijo(parte)}-${tramo}.xlsx`, listadoDeLaParte(rubrosAListado(rubros, desde, hasta), parte))}
         />
         {sinRubro && totalRubros > 0 && (
           <Aviso>
@@ -628,7 +642,7 @@ function VentasDelPeriodo({
         <Encabezado
           titulo="Margen"
           detalle="Lo vendido menos lo que costaba cada producto el día de la venta"
-          bajar={() => bajarListado(`margen-por-${corte}-${tramo}.xlsx`, margenAListado(mg, corte, desde, hasta))}
+          bajar={() => bajarListado(`margen-por-${corte}${sufijo(parte)}-${tramo}.xlsx`, listadoDeLaParte(margenAListado(mg, corte, desde, hasta), parte))}
         />
 
         {mg.cobertura < 100 && (
@@ -689,15 +703,15 @@ function VentasDelPeriodo({
         )}
       </section>
 
-      <ComoPagan desde={desde} hasta={hasta} />
+      <ComoPagan parte={parte} desde={desde} hasta={hasta} />
 
-      <CuandoHayMovimiento desde={desde} hasta={hasta} />
+      <CuandoHayMovimiento parte={parte} desde={desde} hasta={hasta} />
 
-      <LoQueMasPesa lineas={datos.lineas} desde={desde} hasta={hasta} />
+      <LoQueMasPesa parte={parte} lineas={datos.lineas} desde={desde} hasta={hasta} />
 
-      <SeCompranJuntos desde={desde} hasta={hasta} />
+      <SeCompranJuntos parte={parte} desde={desde} hasta={hasta} />
 
-      <ClientesQueNoVuelven />
+      <ClientesQueNoVuelven parte={parte} />
     </>
   )
 }
@@ -706,7 +720,7 @@ function VentasDelPeriodo({
 
 const CANALES_DEL_MAPA = {
   local: { texto: 'El local', canales: ['local'] },
-  todos: { texto: 'Todos los canales', canales: ['local', 'online', 'mayorista'] },
+  todos: { texto: 'El local y la tienda online', canales: ['local', 'online'] },
 } as const satisfies Record<string, { texto: string; canales: readonly CanalDeHora[] }>
 type CanalDelMapa = keyof typeof CANALES_DEL_MAPA
 
@@ -718,18 +732,20 @@ const TONOS_DEL_MAPA = ['bg-piedra-50', 'bg-marca-100', 'bg-marca-300', 'bg-marc
   para saber cuándo hace falta más gente en el mostrador y cuándo hay
   tiempo para reponer o recibir mercadería.
 */
-function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string }) {
+function CuandoHayMovimiento({ parte, desde, hasta }: { parte: Parte; desde: string; hasta: string }) {
   const [canal, setCanal] = useState<CanalDelMapa>('local')
   const [medida, setMedida] = useState<MedidaDeHora>('ventas')
   const datos = useQuery({
     queryKey: ['reporte-ventas-por-hora', desde, hasta],
     queryFn: () => obtenerVentasPorHora(desde, hasta),
   })
+  const mayorista = parte === 'mayorista'
+  const canales: readonly CanalDeHora[] = mayorista ? CANALES_DE.mayorista : CANALES_DEL_MAPA[canal].canales
   const m = useMemo(
-    () => mapaDelLocal(datos.data ?? [], CANALES_DEL_MAPA[canal].canales, medida, desde, hasta),
-    [datos.data, canal, medida, desde, hasta],
+    () => mapaDelLocal(datos.data ?? [], canales, medida, desde, hasta),
+    [datos.data, canales, medida, desde, hasta],
   )
-  const orden = useOrden('reporte-cuando-hay-movimiento', m.porDia, {
+  const orden = useOrden(`reporte-cuando-hay-movimiento${sufijo(parte)}`, m.porDia, {
     dia: (d) => d.dia,
     ventas: (d) => d.ventas,
     vendido: (d) => d.vendido,
@@ -740,27 +756,29 @@ function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string })
   const tono = (v: number) =>
     v <= 0 || m.maximo === 0 ? TONOS_DEL_MAPA[0] : TONOS_DEL_MAPA[Math.min(4, Math.ceil((v / m.maximo) * 4))]
   const franja = (f: { dia: number; hora: number }) => `${NOMBRE_DE_DIA[f.dia - 1]} de ${f.hora} a ${f.hora + 1}`
-  const deQue = CANALES_DEL_MAPA[canal].texto.toLowerCase()
+  const deQue = mayorista ? 'el mayorista' : CANALES_DEL_MAPA[canal].texto.toLowerCase()
 
   return (
     <section className="space-y-3">
       <Encabezado
-        titulo="Cuándo hay movimiento"
-        detalle="Un lunes típico, un martes típico…: el promedio de esos días en el período, por hora. Más oscuro, más movimiento."
+        titulo={mayorista ? 'Cuándo se facturan los pedidos' : 'Cuándo hay movimiento'}
+        detalle={`Un lunes típico, un martes típico…: el promedio de esos días en el período, por hora${mayorista ? ' en que se facturó cada pedido' : ''}. Más oscuro, más movimiento.`}
         bajar={
           m.dias.length
-            ? () => bajarListado(`cuando-hay-movimiento-${desde}-al-${hasta}.xlsx`, mapaAListado(m, medida, deQue, desde, hasta))
+            ? () => bajarListado(`cuando-hay-movimiento${sufijo(parte)}-${desde}-al-${hasta}.xlsx`, mapaAListado(m, medida, deQue, desde, hasta))
             : undefined
         }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {!mayorista && (
+          <Pildoras
+            opciones={(Object.keys(CANALES_DEL_MAPA) as CanalDelMapa[]).map((c) => [c, CANALES_DEL_MAPA[c].texto] as const)}
+            elegida={canal}
+            elegir={setCanal}
+          />
+        )}
         <Pildoras
-          opciones={(Object.keys(CANALES_DEL_MAPA) as CanalDelMapa[]).map((c) => [c, CANALES_DEL_MAPA[c].texto] as const)}
-          elegida={canal}
-          elegir={setCanal}
-        />
-        <Pildoras
-          opciones={[['ventas', 'Cantidad de ventas'], ['vendido', 'Plata'] ] as const}
+          opciones={[['ventas', mayorista ? 'Cantidad de pedidos' : 'Cantidad de ventas'], ['vendido', 'Plata'] ] as const}
           elegida={medida}
           elegir={setMedida}
         />
@@ -806,8 +824,8 @@ function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string })
           {m.mejor && (
             <p className="text-xs text-piedra-600">
               El momento más fuerte: <span className="font-medium text-tinta">{franja(m.mejor)}</span> ({valor(m.mejor.valor)}
-              {enPlata ? '' : ' ventas'} en un día típico).
-              {m.tranquila && (
+              {enPlata ? '' : mayorista ? ' pedidos' : ' ventas'} en un día típico).
+              {m.tranquila && !mayorista && (
                 <>
                   {' '}La hora más tranquila de la semana, dentro del horario en que se vende:{' '}
                   <span className="font-medium text-tinta">de {m.tranquila.hora} a {m.tranquila.hora + 1}</span> ({valor(m.tranquila.valor)}
@@ -822,9 +840,9 @@ function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string })
               <thead>
                 <tr className="border-b border-borde text-left text-xs text-piedra-500">
                   <EncabezadoOrdenable columna="dia" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Día</EncabezadoOrdenable>
-                  <EncabezadoOrdenable columna="ventas" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Ventas, día típico</EncabezadoOrdenable>
-                  <EncabezadoOrdenable columna="ticket" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Por venta</EncabezadoOrdenable>
-                  <EncabezadoOrdenable columna="vendido" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Vendido, día típico</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ventas" orden={orden} derecha className="px-3 py-2.5 text-right font-medium sm:whitespace-nowrap sm:px-4 [&_button]:text-right">{mayorista ? 'Pedidos' : 'Ventas'}, día típico</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="ticket" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">{mayorista ? 'Por pedido' : 'Por venta'}</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="vendido" orden={orden} derecha className="px-3 py-2.5 text-right font-medium sm:whitespace-nowrap sm:px-4 [&_button]:text-right">Vendido, día típico</EncabezadoOrdenable>
                 </tr>
               </thead>
               <tbody>
@@ -833,7 +851,7 @@ function CuandoHayMovimiento({ desde, hasta }: { desde: string; hasta: string })
                     <td className="w-full px-3 py-2.5 text-tinta sm:px-4">
                       {NOMBRE_DE_DIA[d.dia - 1]}
                       {d.ticket !== null && (
-                        <span className="block text-xs text-piedra-500 sm:hidden">{moneda.format(Math.round(d.ticket))} por venta</span>
+                        <span className="block text-xs text-piedra-500 sm:hidden">{moneda.format(Math.round(d.ticket))} por {mayorista ? 'pedido' : 'venta'}</span>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-piedra-700 sm:px-4">{decimalCorto(d.ventas)}</td>
@@ -890,14 +908,14 @@ function FilaDelMapa({
   Cuánto entró por cada medio. Lo vendido a cuenta corriente o fiado no
   entró: va aparte, igual que lo que se cobró después con recibo.
 */
-function ComoPagan({ desde, hasta }: { desde: string; hasta: string }) {
+function ComoPagan({ parte, desde, hasta }: { parte: Parte; desde: string; hasta: string }) {
   const datos = useQuery({
-    queryKey: ['reporte-medios-de-pago', desde, hasta],
-    queryFn: () => obtenerMediosDePago(desde, hasta),
+    queryKey: ['reporte-medios-de-pago', parte, desde, hasta],
+    queryFn: () => obtenerMediosDePago(desde, hasta, parte),
   })
   const filas = useMemo(() => (datos.data ? filasDeMedios(datos.data) : []), [datos.data])
   const resumen = datos.data ? resumenDeMedios(datos.data) : null
-  const orden = useOrden('reporte-como-pagan', filas, {
+  const orden = useOrden(`reporte-como-pagan${sufijo(parte)}`, filas, {
     medio: (f) => f.nombre,
     ventas: (f) => f.ventas,
     vendido: (f) => f.importe,
@@ -912,7 +930,7 @@ function ComoPagan({ desde, hasta }: { desde: string; hasta: string }) {
         detalle="Cuánto entró por cada medio de pago"
         bajar={
           filas.length && datos.data
-            ? () => bajarListado(`como-pagan-${desde}-al-${hasta}.xlsx`, mediosAListado(filas, datos.data!.devuelto, desde, hasta))
+            ? () => bajarListado(`como-pagan${sufijo(parte)}-${desde}-al-${hasta}.xlsx`, listadoDeLaParte(mediosAListado(filas, datos.data!.devuelto, desde, hasta), parte))
             : undefined
         }
       />
@@ -944,6 +962,7 @@ function ComoPagan({ desde, hasta }: { desde: string; hasta: string }) {
               : `Se cobró de las cuentas ${moneda.format(resumen.cobrado - resumen.a_cuenta)} más de lo que se fió.`}{' '}
             Lo cobrado después puede ser de ventas de antes del período. En la tabla, «Vendido» es lo que se pagó con cada medio al
             vender, y «Cobrado después», con qué medio pagaron las cuentas.
+            {parte === 'mayorista' && ' Por eso no es lo mismo que lo cobrado del Resumen, que cuenta sólo lo vendido en el período.'}
           </p>
           {(resumen.en_cuotas > 0 || datos.data.devuelto > 0) && (
             <p className="text-xs text-piedra-500">
@@ -1017,11 +1036,11 @@ function porcentajeDe(parte: number, total: number): string {
   sirven para ponerlos cerca en el mostrador, ofrecer el segundo cuando
   llevan el primero, o armar un combo.
 */
-function SeCompranJuntos({ desde, hasta }: { desde: string; hasta: string }) {
+function SeCompranJuntos({ parte, desde, hasta }: { parte: Parte; desde: string; hasta: string }) {
   const [busca, setBusca] = useState('')
   const datos = useQuery({
-    queryKey: ['reporte-productos-juntos', desde, hasta],
-    queryFn: () => obtenerProductosJuntos(desde, hasta),
+    queryKey: ['reporte-productos-juntos', parte, desde, hasta],
+    queryFn: () => obtenerProductosJuntos(desde, hasta, parte),
   })
   const todos = useMemo(() => (datos.data ? paresQueVanJuntos(datos.data) : []), [datos.data])
   const filas = useMemo(() => {
@@ -1031,20 +1050,20 @@ function SeCompranJuntos({ desde, hasta }: { desde: string; hasta: string }) {
       [p.cuando.nombre, p.cuando.codigo, p.tambien.nombre, p.tambien.codigo].some((x) => x?.toLowerCase().includes(b)),
     )
   }, [todos, busca])
-  const orden = useOrden('reporte-se-compran-juntos', filas, {
+  const orden = useOrden(`reporte-se-compran-juntos${sufijo(parte)}`, filas, {
     cuando: (p) => p.cuando.nombre,
     tambien: (p) => p.tambien.nombre,
     juntos: (p) => p.juntos,
     parte: (p) => p.parte,
   })
-  const enPantalla = usePaginaEnPantalla('reporte-se-compran-juntos', orden.filas, [busca, orden.orden, desde, hasta])
+  const enPantalla = usePaginaEnPantalla(`reporte-se-compran-juntos${sufijo(parte)}`, orden.filas, [busca, orden.orden, desde, hasta])
 
   return (
     <section className="space-y-3">
       <Encabezado
         titulo="Se compran juntos"
-        detalle="Productos que salen en la misma venta bastante más que por casualidad. Sin el mayorista."
-        bajar={todos.length ? () => bajarListado(`se-compran-juntos-${desde}-al-${hasta}.xlsx`, juntosAListado(todos, desde, hasta)) : undefined}
+        detalle={`Productos que salen en ${parte === 'mayorista' ? 'el mismo pedido' : 'la misma venta'} bastante más que por casualidad`}
+        bajar={todos.length ? () => bajarListado(`se-compran-juntos${sufijo(parte)}-${desde}-al-${hasta}.xlsx`, listadoDeLaParte(juntosAListado(todos, desde, hasta), parte)) : undefined}
       />
       {datos.isPending ? (
         <p className="text-sm text-piedra-400">Buscando las ventas…</p>
@@ -1057,7 +1076,7 @@ function SeCompranJuntos({ desde, hasta }: { desde: string; hasta: string }) {
       ) : (
         <>
           <p className="text-xs text-piedra-500">
-            Sirven para ponerlos cerca, ofrecer el segundo cuando llevan el primero, o armar un combo. El primero es el que menos
+            Sirven para {parte === 'mayorista' ? '' : 'ponerlos cerca, '}ofrecer el segundo cuando llevan el primero, o armar un combo. El primero es el que menos
             se vende de los dos; «También lo llevan»: de cada 10 ventas con el primero, cuántas llevan el segundo.
           </p>
           <input
@@ -1131,7 +1150,7 @@ function deCada10(parte: number): string {
   faltar. Se cruza con el stock de hoy para avisar si alguno ya no hay.
   Los que casi no se venden son los candidatos a no volver a comprar.
 */
-function LoQueMasPesa({ lineas, desde, hasta }: { lineas: LineaVendida[]; desde: string; hasta: string }) {
+function LoQueMasPesa({ parte, lineas, desde, hasta }: { parte: Parte; lineas: LineaVendida[]; desde: string; hasta: string }) {
   const [grupo, setGrupo] = useState<GrupoDePeso>('mandan')
   // La misma consulta que la pestaña Mercadería: ya suele estar guardada.
   const mercaderia = useQuery({ queryKey: ['reporte-mercaderia'], queryFn: obtenerMercaderia })
@@ -1166,13 +1185,13 @@ function LoQueMasPesa({ lineas, desde, hasta }: { lineas: LineaVendida[]; desde:
     return st === 'baja' ? null : st
   }
 
-  const orden = useOrden('reporte-lo-que-mas-pesa', filas, {
+  const orden = useOrden(`reporte-lo-que-mas-pesa${sufijo(parte)}`, filas, {
     producto: (f) => f.nombre,
     vendido: (f) => f.vendido,
     parte: (f) => f.parte,
     stock: numeroDeStock,
   }, [stock])
-  const enPantalla = usePaginaEnPantalla('reporte-lo-que-mas-pesa', orden.filas, [grupo, orden.orden, desde, hasta])
+  const enPantalla = usePaginaEnPantalla(`reporte-lo-que-mas-pesa${sufijo(parte)}`, orden.filas, [grupo, orden.orden, desde, hasta])
   const stockDe = (f: ProductoConPeso) => (stock ? (stock.get(f.producto_id) ?? 0) : null)
 
   return (
@@ -1180,7 +1199,7 @@ function LoQueMasPesa({ lineas, desde, hasta }: { lineas: LineaVendida[]; desde:
       <Encabezado
         titulo="Lo que más pesa"
         detalle="Los pocos productos que hacen la mayor parte de lo vendido"
-        bajar={todas.length ? () => bajarListado(`lo-que-mas-pesa-${desde}-al-${hasta}.xlsx`, pesoAListado(todas, stock, desde, hasta)) : undefined}
+        bajar={todas.length ? () => bajarListado(`lo-que-mas-pesa${sufijo(parte)}-${desde}-al-${hasta}.xlsx`, listadoDeLaParte(pesoAListado(todas, stock, desde, hasta), parte)) : undefined}
       />
 
       {todas.length === 0 ? (
@@ -1319,6 +1338,7 @@ function nombreDeBarra(b: BarraDeVentas): string {
   el mouse por encima».
 */
 function GraficoDeVentas({
+  parte,
   desde,
   hasta,
   anterior,
@@ -1326,17 +1346,18 @@ function GraficoDeVentas({
   desde: string
   hasta: string
   anterior: { desde: string; hasta: string } | null
+  parte: Parte
 }) {
   // La base no arma más de 800 días de a uno (más de dos años).
   const largo = (Date.parse(hasta) - Date.parse(desde)) / 86_400_000
   const actual = useQuery({
-    queryKey: ['reporte-ventas-dia', desde, hasta],
-    queryFn: () => obtenerVentasPorDia(desde, hasta),
+    queryKey: ['reporte-ventas-dia', parte, desde, hasta],
+    queryFn: () => obtenerVentasPorDia(desde, hasta, parte),
     enabled: largo <= 800,
   })
   const previo = useQuery({
-    queryKey: ['reporte-ventas-dia', anterior?.desde, anterior?.hasta],
-    queryFn: () => obtenerVentasPorDia(anterior!.desde, anterior!.hasta),
+    queryKey: ['reporte-ventas-dia', parte, anterior?.desde, anterior?.hasta],
+    queryFn: () => obtenerVentasPorDia(anterior!.desde, anterior!.hasta, parte),
     enabled: anterior !== null,
   })
   const [elegida, setElegida] = useState<number | null>(null)
@@ -1440,28 +1461,28 @@ function GraficoDeVentas({
   arriba: mira toda la historia. Muestra teléfonos, así que además de
   reportes pide ver clientes; sin ese permiso la sección no aparece.
 */
-function ClientesQueNoVuelven() {
+function ClientesQueNoVuelven({ parte }: { parte: Parte }) {
   const { tienePermiso } = useAuth()
   const puede = tienePermiso('clientes.ver')
-  const datos = useQuery({ queryKey: ['reporte-clientes-frecuencia'], queryFn: obtenerFrecuenciaDeClientes, enabled: puede })
+  const datos = useQuery({ queryKey: ['reporte-clientes-frecuencia', parte], queryFn: () => obtenerFrecuenciaDeClientes(parte), enabled: puede })
   const filas = useMemo(() => (datos.data ? clientesQueNoVuelven(datos.data) : []), [datos.data])
-  const orden = useOrden('reporte-clientes-no-vuelven', filas, {
+  const orden = useOrden(`reporte-clientes-no-vuelven${sufijo(parte)}`, filas, {
     cliente: (c) => c.nombre,
     ultima: (c) => c.ultima,
     cada: (c) => c.cada,
     sin_venir: (c) => c.sin_venir,
     total: (c) => c.total,
   })
-  const enPantalla = usePaginaEnPantalla('reporte-clientes-no-vuelven', orden.filas, [orden.orden])
+  const enPantalla = usePaginaEnPantalla(`reporte-clientes-no-vuelven${sufijo(parte)}`, orden.filas, [orden.orden])
 
   if (!puede) return null
 
   return (
     <section className="space-y-3">
       <Encabezado
-        titulo="Clientes que dejaron de venir"
-        detalle={`Compraron ${CRITERIO_NO_VUELVE.visitas} veces o más y hace rato que no vuelven. Mira todas las ventas, no sólo el período de arriba.`}
-        bajar={filas.length > 0 ? () => bajarListado(`clientes-que-dejaron-de-venir-${datos.data!.hoy}.xlsx`, noVuelvenAListado(orden.filas)) : undefined}
+        titulo={parte === 'mayorista' ? 'Clientes que dejaron de comprar' : 'Clientes que dejaron de venir'}
+        detalle={`Compraron ${CRITERIO_NO_VUELVE.visitas} veces o más y hace rato que no ${parte === 'mayorista' ? 'compran' : 'vuelven'}. Mira todas las ventas, no sólo el período de arriba.`}
+        bajar={filas.length > 0 ? () => bajarListado(`clientes-que-dejaron-de-${parte === 'mayorista' ? 'comprar' : 'venir'}${sufijo(parte)}-${datos.data!.hoy}.xlsx`, listadoDeLaParte(noVuelvenAListado(orden.filas), parte)) : undefined}
       />
       {datos.isPending ? (
         <p className="text-sm text-piedra-400">Buscando…</p>
@@ -1470,7 +1491,7 @@ function ClientesQueNoVuelven() {
       ) : filas.length === 0 ? (
         <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>
           {hayHistoriaSuficiente(datos.data)
-            ? 'Ningún cliente dejó de venir: todos volvieron dentro de lo que suelen tardar.'
+            ? `Ningún cliente dejó de ${parte === 'mayorista' ? 'comprar' : 'venir'}: todos volvieron dentro de lo que suelen tardar.`
             : `Todavía hay poca historia: las ventas se cargan desde el ${datos.data.primera_venta ? fechaCorta(datos.data.primera_venta) : '—'}. Los clientes empiezan a aparecer cuando pasen unos dos meses.`}
         </p>
       ) : (
@@ -1485,14 +1506,14 @@ function ClientesQueNoVuelven() {
                 <tr className="border-b border-borde text-left text-xs text-piedra-500">
                   <EncabezadoOrdenable columna="cliente" orden={orden} className="w-full px-3 py-2.5 font-medium sm:px-4">Cliente</EncabezadoOrdenable>
                   <EncabezadoOrdenable columna="ultima" orden={orden} className="hidden px-3 py-2.5 font-medium whitespace-nowrap sm:table-cell sm:px-4">Última compra</EncabezadoOrdenable>
-                  <EncabezadoOrdenable columna="cada" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap md:table-cell md:px-4">Venía cada</EncabezadoOrdenable>
-                  <EncabezadoOrdenable columna="sin_venir" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">Sin venir</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="cada" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap md:table-cell md:px-4">{parte === 'mayorista' ? 'Compraba cada' : 'Venía cada'}</EncabezadoOrdenable>
+                  <EncabezadoOrdenable columna="sin_venir" orden={orden} derecha className="px-3 py-2.5 text-right font-medium whitespace-nowrap sm:px-4">{parte === 'mayorista' ? 'Sin comprar' : 'Sin venir'}</EncabezadoOrdenable>
                   <EncabezadoOrdenable columna="total" orden={orden} derecha className="hidden px-3 py-2.5 text-right font-medium whitespace-nowrap sm:table-cell sm:px-4">Compró</EncabezadoOrdenable>
                 </tr>
               </thead>
               <tbody>
                 {enPantalla.filas.map((c) => (
-                  <FilaNoVuelve key={c.cliente_id} c={c} />
+                  <FilaNoVuelve key={c.cliente_id} c={c} rotulo={parte === 'veterinaria'} />
                 ))}
               </tbody>
             </table>
@@ -1504,14 +1525,14 @@ function ClientesQueNoVuelven() {
   )
 }
 
-function FilaNoVuelve({ c }: { c: ClienteQueNoVuelve }) {
+function FilaNoVuelve({ c, rotulo }: { c: ClienteQueNoVuelve; rotulo: boolean }) {
   const tel = c.telefono?.trim()
   return (
     <tr className="border-b border-borde last:border-0 align-top">
       <td className="w-full min-w-0 px-3 py-2.5 text-tinta sm:px-4">
         <span className="break-words">
           {c.nombre}
-          {c.mayorista && <span className="ml-1.5 text-xs text-piedra-500">mayorista</span>}
+          {rotulo && c.mayorista && <span className="ml-1.5 text-xs text-piedra-500">mayorista</span>}
         </span>
         {/* En el teléfono se toca para llamar; en la PC del mostrador un enlace así no hace nada. */}
         {tel && (
@@ -1523,7 +1544,7 @@ function FilaNoVuelve({ c }: { c: ClienteQueNoVuelve }) {
           </>
         )}
         <span className="block text-xs text-piedra-500 sm:hidden">
-          Última compra {fechaCorta(c.ultima)} · venía cada {Math.round(c.cada)} días · compró {moneda.format(c.total)}
+          Última compra {fechaCorta(c.ultima)} · {rotulo ? 'venía' : 'compraba'} cada {Math.round(c.cada)} días · compró {moneda.format(c.total)}
         </span>
       </td>
       <td className="hidden px-3 py-2.5 whitespace-nowrap text-piedra-700 sm:table-cell sm:px-4">{fechaCorta(c.ultima)}</td>

@@ -4,7 +4,8 @@
   Antes de cargar el sistema se reemplaza `fetch`: todo pedido a la base
   contesta con datos inventados y nada sale de la computadora. Las ventas
   cambian según el período pedido, para ver la comparación contra el
-  anterior. `?ver=mercaderia` o `?ver=ventas` abre esa pestaña.
+  anterior. `?ver=mercaderia` o `?ver=ventas` abre esa pestaña. Con
+  `?mayorista` abre Mayorista → Estadísticas (y `&ver=ventas` o `&ver=vendedores`).
 */
 
 const REF = new URL(import.meta.env.VITE_SUPABASE_URL as string).hostname.split('.')[0]
@@ -79,6 +80,36 @@ function json(cuerpo: unknown, estado = 200) {
 }
 
 function rpc(nombre: string, p: Record<string, unknown>): Response {
+  const may = p.p_parte === 'mayorista'
+  if (nombre === 'metricas_de_venta') {
+    const x = may ? 1 : 4
+    const t = (ventas: number, total: number) => ({ ventas: ventas * x, total: total * x })
+    return json({
+      alcance: 'todo', primero_del_mes: '2026-12-01', hoy: t(30, 900000), semana: t(200, 7000000), mes: t(700, 24000000),
+      hoy_anterior: t(28, 850000), semana_anterior: t(210, 7300000), mes_anterior: t(650, 21000000),
+      tramo_del_mes_anterior: { desde: '2026-11-01', hasta: '2026-11-22' }, mas_vendidos: [], por_vendedor: [],
+    })
+  }
+  if (nombre === 'mayorista_estadisticas') {
+    const clientes = Array.from({ length: 64 }, (_, i) => ({
+      cliente_id: `m${i}`, nombre: i === 1 ? 'ESTABLECIMIENTO GANADERO LOS LAPACHOS DE LA COSTA DEL URUGUAY S.R.L.' : `MAYORISTA DE PRUEBA ${i}`, nombre_fantasia: i === 2 ? 'El Galpón' : null,
+      localidad: ['Oberá', 'Leandro N. Alem', 'Campo Viera'][i % 3], ruta: ['Ruta 14', 'Ruta 103', null][i % 3], zona: null,
+      vendido: 2600000 - i * 40000, ventas: 3, unidades: 55 - (i % 50), pedidos: 1 + (i % 4), cargado: 2600000 - i * 40000, pendiente: i % 4 === 3 ? 0 : 1200000 - i * 18000,
+      saldo: i % 4 === 3 ? (i === 3 ? -650 : 0) : 1200000 - i * 18000 + (i % 5 === 0 ? 700000 : 0), vencido: i % 10 === 0 ? 350000 : 0, vencido_desde: null,
+      ultimo_pedido_en: '2026-12-15T12:00:00Z', ultimo_pedido_numero: i,
+    }))
+    return json({ clientes, productos: productos.slice(0, 20).map((q, i) => ({ cliente_id: `m${i % 5}`, producto_id: q.id, codigo: q.codigo, nombre: q.nombre, unidades: 80 - i, vendido: 1400000 - i * 50000 })) })
+  }
+  if (nombre === 'reporte_equipo_vendedores') {
+    const g = (id: string, nombre: string, ventas: number, cobrado: number) => ({
+      id, nombre, rol: 'Vendedor', compartida: false, ventas, cobrado, devuelto: 0, devoluciones: 0, renglones: ventas * 6, dias: 12, clientes: 14, ventas_con_cliente: ventas,
+      a_cuenta: cobrado, anuladas: 0, anulado: 0, borradores: 0, en_borrador: 0, con_costo: cobrado * 0.6, costo: cobrado * 0.45, rebajas: 0, rebajado: 0, subas: 0,
+    })
+    return json({
+      vendedores: may ? [g('v1', 'Lucas de prueba', 44, 19000000), g('v2', 'Facundo de prueba', 14, 5600000)] : [g('v1', 'Lucas de prueba', 900, 30000000), g('v3', 'José de prueba', 700, 21000000)],
+      semanas: [], horas: [], categorias: [], productos: [], precios_cambiados: [],
+    })
+  }
   if (nombre === 'reporte_mercaderia') {
     return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, productos, depositos: [] })
   }
@@ -136,7 +167,7 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
       const dow = new Date(t).getUTCDay()
       const hay = dia >= PRIMERA_VENTA && dia <= HOY
       const base = dow === 0 ? 0 : dow === 6 ? 2_100_000 : 4_000_000 + ((t / 86_400_000) % 7) * 350_000
-      filas.push({ dia, ventas: hay ? Math.round(base / 40_000) : 0, neto: hay ? Math.round(base * (dia >= '2026-12-01' ? 1.12 : 1)) : 0 })
+      filas.push({ dia, ventas: hay ? Math.round(base / 40_000) : 0, neto: hay ? Math.round((may ? base / 4 : base) * (dia >= '2026-12-01' ? 1.12 : 1)) : 0 })
     }
     return json(filas)
   }
@@ -151,7 +182,7 @@ function rpc(nombre: string, p: Record<string, unknown>): Response {
       ultima: `2026-${i % 3 === 0 ? '12-15' : '10-2' + (i % 9)}`,
       total: 150_000 + i * 43_000,
     }))
-    return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, clientes })
+    return json({ hoy: HOY, primera_venta: PRIMERA_VENTA, clientes: may ? clientes.filter((c) => c.mayorista) : clientes })
   }
   return json(null)
 }
@@ -170,7 +201,7 @@ window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
       nombre: 'Vista de prueba',
       email: 'vista@ejemplo.com',
       activo: true,
-      rol: { nombre: 'Administrador', rol_permiso: [{ permiso_clave: 'reportes.ver' }, { permiso_clave: 'clientes.ver' }] },
+      rol: { nombre: 'Administrador', rol_permiso: [{ permiso_clave: 'reportes.ver' }, { permiso_clave: 'clientes.ver' }, { permiso_clave: 'mayorista.atender' }, { permiso_clave: 'ventas.ver_todas' }, { permiso_clave: 'cuentacorriente.ver' }] },
     }
     return json(unaSola ? perfil : [perfil])
   }
@@ -185,6 +216,7 @@ window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
   return json(unaSola ? null : [])
 }
 
-const ver = new URLSearchParams(location.search).get('ver')
-window.history.replaceState(null, '', `/reportes${ver ? `?ver=${ver}` : ''}`)
+const pedido = new URLSearchParams(location.search)
+const ver = pedido.get('ver')
+window.history.replaceState(null, '', `${pedido.has('mayorista') ? '/mayorista/estadisticas' : pedido.has('inicio') ? '/' : '/reportes'}${ver ? `?ver=${ver}` : ''}`)
 await import('/src/main.tsx')

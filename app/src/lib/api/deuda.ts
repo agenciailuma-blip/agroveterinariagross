@@ -61,6 +61,27 @@ export async function deudaDeClientes(): Promise<DeudaDeCliente[]> {
   )
 }
 
+/*
+  La deuda de la veterinaria: sin los clientes mayoristas, que tienen la
+  suya en Mayorista → Estadísticas. La vista de la deuda ya pide poder ver
+  los clientes, así que quien no los ve recibe las dos listas vacías y no
+  una mezclada.
+*/
+export async function deudaSinMayoristas(): Promise<DeudaDeCliente[]> {
+  const [deuda, mayoristas] = await Promise.all([
+    deudaDeClientes(),
+    todasLasFilas<{ id: string }>((desde, hasta) =>
+      supabase.from('cliente').select('id').eq('mayorista', true).order('id').range(desde, hasta),
+    ),
+  ])
+  return sacarMayoristas(deuda, mayoristas.map((m) => m.id))
+}
+
+export function sacarMayoristas(deuda: DeudaDeCliente[], mayoristas: string[]): DeudaDeCliente[] {
+  const son = new Set(mayoristas)
+  return deuda.filter((d) => !son.has(d.cliente_id))
+}
+
 export interface TotalesDeDeuda {
   clientes: number
   total: number

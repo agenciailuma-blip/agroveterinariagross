@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import type { Parte } from '@/lib/api/reportes'
 import type { Celda, ColumnaDeListado, Listado } from '@/lib/importacion/exportar'
 
 /*
@@ -113,8 +114,8 @@ export interface EquipoDelPeriodo {
 
 const n = (v: unknown) => Number(v ?? 0)
 
-export async function obtenerEquipo(desde: string, hasta: string): Promise<EquipoDelPeriodo> {
-  const { data, error } = await supabase.rpc('reporte_equipo_vendedores', { p_desde: desde, p_hasta: hasta })
+export async function obtenerEquipo(desde: string, hasta: string, parte: Parte): Promise<EquipoDelPeriodo> {
+  const { data, error } = await supabase.rpc('reporte_equipo_vendedores', { p_desde: desde, p_hasta: hasta, p_parte: parte })
   if (error) throw new Error(error.message)
   const e = data as EquipoDelPeriodo
   // Los importes llegan como texto desde la base: se pasan a número una vez acá.

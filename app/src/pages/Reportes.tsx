@@ -5,11 +5,10 @@ import { ReporteEquipo } from '@/components/ReporteEquipo'
 import { useAuth } from '@/auth/AuthProvider'
 import {
   obtenerMetricasDeVenta,
-  tituloDeVentas,
   ventasComparadas,
 } from '@/lib/api/metricas'
 import {
-  deudaDeClientes,
+  deudaSinMayoristas,
   diasDeAtraso,
   totalesDeDeuda,
   urgencia,
@@ -74,6 +73,7 @@ export default function Reportes() {
   const { tienePermiso } = useAuth()
   const [params, setParams] = useSearchParams()
   const avanzados = tienePermiso('reportes.ver')
+  const veMayorista = avanzados || tienePermiso('mayorista.atender')
   const equipo = avanzados && tienePermiso('ventas.ver_todas')
   const visibles = PESTANAS.filter(([p]) => p !== 'equipo' || equipo)
   const pedida = params.get('ver') as Pestana | null
@@ -84,7 +84,16 @@ export default function Reportes() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-tinta">Reportes</h1>
         <p className="text-sm text-piedra-500">
-          Cómo viene el negocio: las ventas, la mercadería y quién debe.
+          Cómo viene la veterinaria: el local y la tienda online.{' '}
+          {veMayorista && (
+            <>
+              Lo del mayorista está en{' '}
+              <Link to="/mayorista/estadisticas" className="font-medium text-marca-700 hover:underline">
+                Mayorista → Estadísticas
+              </Link>
+              .
+            </>
+          )}
         </p>
       </div>
 
@@ -111,9 +120,9 @@ export default function Reportes() {
       {pestana === 'mercaderia' ? (
         <ReporteMercaderia />
       ) : pestana === 'ventas' ? (
-        <ReporteVentas />
+        <ReporteVentas parte="veterinaria" />
       ) : pestana === 'equipo' ? (
-        <ReporteEquipo />
+        <ReporteEquipo parte="veterinaria" />
       ) : (
         <>
           <Ventas />
@@ -136,8 +145,8 @@ export default function Reportes() {
 
 function Ventas() {
   const { data, isPending, isError } = useQuery({
-    queryKey: ['metricas-venta'],
-    queryFn: obtenerMetricasDeVenta,
+    queryKey: ['metricas-venta', 'veterinaria'],
+    queryFn: () => obtenerMetricasDeVenta('veterinaria'),
   })
 
   if (isError) {
@@ -152,7 +161,7 @@ function Ventas() {
   return (
     <section className="space-y-3">
       <h2 className="text-sm font-semibold text-tinta">
-        {data ? tituloDeVentas(data.alcance) : 'Ventas'}
+        {data?.alcance === 'propio' ? 'Tus ventas' : 'Ventas de la veterinaria'}
       </h2>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -183,8 +192,8 @@ function Ventas() {
 
 function Deuda() {
   const { data, isPending, isError } = useQuery({
-    queryKey: ['deuda-clientes'],
-    queryFn: deudaDeClientes,
+    queryKey: ['deuda-clientes', 'veterinaria'],
+    queryFn: deudaSinMayoristas,
   })
   const orden = useOrden('reporte-deuda', data, {
     cliente: (f) => f.nombre,

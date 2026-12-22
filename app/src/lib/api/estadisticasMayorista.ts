@@ -195,6 +195,32 @@ export function porcentajeCobrado(g: Pick<Grupo, 'cargado' | 'pendiente'>): numb
   return Math.max(0, Math.min(100, Math.round(((g.cargado - g.pendiente) / g.cargado) * 100)))
 }
 
+export interface DeudaPorOrigen {
+  /** Lo que falta cobrar de lo vendido en el período. */
+  del_periodo: number
+  /** Lo que falta de otras fechas. */
+  de_otras: number
+  /** Lo que tienen a favor los que pagaron de más: baja la deuda total. */
+  a_favor: number
+}
+
+/*
+  De dónde sale la deuda de hoy. Sin esto, «vendido 25, debe 19, cobrado
+  43 %» no cierra (pregunta de Gross, 22/12): el 43 % es de lo vendido en
+  el período y la deuda trae además lo que quedó de antes.
+  Siempre del_periodo + de_otras − a_favor = saldo.
+*/
+export function deudaPorOrigen(clientes: Pick<ClienteEnNumeros, 'saldo' | 'pendiente'>[]): DeudaPorOrigen {
+  const d: DeudaPorOrigen = { del_periodo: 0, de_otras: 0, a_favor: 0 }
+  for (const c of clientes) {
+    d.del_periodo += c.pendiente
+    const resto = c.saldo - c.pendiente
+    if (resto >= 0) d.de_otras += resto
+    else d.a_favor -= resto
+  }
+  return d
+}
+
 /** Todos los clientes juntos: los números de arriba. */
 export function totales(clientes: ClienteEnNumeros[]): Grupo {
   const todos = agrupar(

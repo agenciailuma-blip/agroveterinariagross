@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import type { Parte } from '@/lib/api/reportes'
 import { moneda, numero } from '@/lib/tipos'
 
 /*
@@ -64,8 +65,9 @@ export interface MetricasDeVenta {
   por_vendedor: VentasPorVendedor[]
 }
 
-export async function obtenerMetricasDeVenta(): Promise<MetricasDeVenta> {
-  const { data, error } = await supabase.rpc('metricas_de_venta')
+/** Todo junto (Inicio) o sólo una parte del negocio (Reportes, la veterinaria). */
+export async function obtenerMetricasDeVenta(parte?: Parte): Promise<MetricasDeVenta> {
+  const { data, error } = await supabase.rpc('metricas_de_venta', parte ? { p_parte: parte } : {})
   if (error) throw new Error(error.message)
   return data as MetricasDeVenta
 }

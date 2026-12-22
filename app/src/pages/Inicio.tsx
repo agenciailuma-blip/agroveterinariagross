@@ -98,7 +98,7 @@ function Panel({ titulo, children }: { titulo: string; children: React.ReactNode
 function Ventas() {
   const { data, isPending, isError } = useQuery({
     queryKey: ['metricas-de-venta'],
-    queryFn: obtenerMetricasDeVenta,
+    queryFn: () => obtenerMetricasDeVenta(),
   })
 
   if (isError) {
@@ -128,6 +128,9 @@ function Ventas() {
           <span className="text-xs text-piedra-400">
             Sólo las ventas en las que participaste
           </span>
+        )}
+        {data?.alcance === 'todo' && (
+          <span className="text-xs text-piedra-500">Incluye la tienda online y el mayorista</span>
         )}
       </div>
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   agrupar,
+  deudaPorOrigen,
   masVendidos,
   porcentajeCobrado,
   rangoDe,
@@ -62,6 +63,20 @@ describe('lo cobrado', () => {
   })
   it('sin nada cargado a cuenta no hay porcentaje', () => {
     expect(porcentajeCobrado({ cargado: 0, pendiente: 0 })).toBeNull()
+  })
+})
+
+describe('de dónde sale la deuda', () => {
+  it('separa lo del período, lo de otras fechas y lo que hay a favor, y cierra con el saldo', () => {
+    const gente = [
+      { saldo: 1000, pendiente: 600 },
+      { saldo: 500, pendiente: 500 },
+      { saldo: 300, pendiente: 0 },
+      { saldo: -50, pendiente: 0 },
+    ]
+    const d = deudaPorOrigen(gente)
+    expect(d).toEqual({ del_periodo: 1100, de_otras: 700, a_favor: 50 })
+    expect(d.del_periodo + d.de_otras - d.a_favor).toBe(gente.reduce((s, c) => s + c.saldo, 0))
   })
 })
 

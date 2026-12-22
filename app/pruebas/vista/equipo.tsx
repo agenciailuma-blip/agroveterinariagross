@@ -122,7 +122,7 @@ createRoot(document.getElementById('root')!).render(
     <AuthProvider>
     <BrowserRouter>
       <main className="mx-auto max-w-6xl p-4 sm:p-6">
-        <ReporteEquipo />
+        <ReporteEquipo parte="veterinaria" />
       </main>
     </BrowserRouter>
     </AuthProvider>

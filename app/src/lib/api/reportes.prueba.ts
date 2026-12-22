@@ -17,6 +17,8 @@ import {
   valorDelStock,
   valorPor,
   ventasPorCanal,
+  ventasDeLaParte,
+  listadoDeLaParte,
   ventasPorRubro,
   type LineaVendida,
   type Mercaderia,
@@ -137,6 +139,33 @@ describe('las ventas por rubro', () => {
   })
 })
 
+describe('la veterinaria y el mayorista por separado', () => {
+  const todo = {
+    lineas: [linea({ producto_id: 'a', canal: 'local' }), linea({ producto_id: 'b', canal: 'online' }), linea({ producto_id: 'c', canal: 'mayorista' })],
+    canales: [
+      { canal: 'local' as const, ventas: 9, vendido: 900, devuelto: 0 },
+      { canal: 'online' as const, ventas: 1, vendido: 100, devuelto: 0 },
+      { canal: 'mayorista' as const, ventas: 1, vendido: 5000, devuelto: 500 },
+    ],
+    rubros: [],
+  }
+  it('el pedido mayorista no infla el ticket de la veterinaria', () => {
+    const v = ventasDeLaParte(todo, 'veterinaria')
+    expect(v.lineas.map((l) => l.producto_id)).toEqual(['a', 'b'])
+    expect(totalDelPeriodo(v.canales)).toEqual({ ventas: 10, neto: 1000, ticket: 100 })
+  })
+  it('las dos partes suman el total', () => {
+    const v = totalDelPeriodo(ventasDeLaParte(todo, 'veterinaria').canales)
+    const m = totalDelPeriodo(ventasDeLaParte(todo, 'mayorista').canales)
+    expect(v.neto + m.neto).toBe(totalDelPeriodo(todo.canales).neto)
+    expect(v.ventas + m.ventas).toBe(11)
+  })
+  it('la planilla dice de qué parte es, sin perder el título', () => {
+    const l = listadoDeLaParte({ antes: ['Título', 'Nota', ''], columnas: [], filas: [] }, 'mayorista')
+    expect(l.antes).toEqual(['Título', 'Sólo las ventas del mayorista.', 'Nota', ''])
+  })
+})
+
 describe('las ventas por canal', () => {
   it('resta lo devuelto y calcula el ticket sobre lo cobrado', () => {
     const filas = ventasPorCanal([
@@ -144,7 +173,8 @@ describe('las ventas por canal', () => {
       { canal: 'online', ventas: 2, vendido: 200, devuelto: 100 },
     ])
     expect(filas.find((f) => f.canal === 'online')).toMatchObject({ neto: 100, ticket: 100 })
-    expect(filas.find((f) => f.canal === 'mayorista')).toMatchObject({ ventas: 0, ticket: null, parte: 0 })
+    // Reportes es de la veterinaria: el mayorista no tiene tarjeta.
+    expect(filas.map((f) => f.canal)).toEqual(['local', 'online'])
     expect(filas.find((f) => f.canal === 'local')!.parte).toBe(90)
   })
 

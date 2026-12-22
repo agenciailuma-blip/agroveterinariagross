@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diasDeAtraso, totalesDeDeuda, urgencia } from '@/lib/api/deuda'
+import { diasDeAtraso, sacarMayoristas, totalesDeDeuda, urgencia } from '@/lib/api/deuda'
 import type { DeudaDeCliente } from '@/lib/api/deuda'
 
 /*
@@ -132,5 +132,12 @@ describe('los totales del bloque', () => {
     const t = totalesDeDeuda([])
 
     expect(t).toEqual({ clientes: 0, total: 0, porVencer: 0, vencido: 0, excedidos: 0 })
+  })
+})
+
+describe('la deuda de la veterinaria', () => {
+  it('deja afuera a los clientes mayoristas', () => {
+    const filas = [cliente(), cliente({ cliente_id: 'dos' })]
+    expect(sacarMayoristas(filas, ['dos', 'tres']).map((f) => f.cliente_id)).toEqual(['uno'])
   })
 })

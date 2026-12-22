@@ -358,6 +358,38 @@ export function ventasPorRubro(lineas: LineaVendida[], rubros: Rubro[]): FilaDeR
     .sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : b.importe - a.importe))
 }
 
+/* ─── Las dos partes del negocio ─── */
+
+/*
+  Reportes es de la veterinaria (el local y la tienda online) y Mayorista →
+  Estadísticas, del mayorista (pedido de Gross, 22/12): un pedido mayorista
+  vale más de diez ventas del mostrador y mezclados desvirtúan el ticket
+  promedio y los horarios. Es del mayorista la venta que salió de un pedido
+  mayorista; la base usa el mismo criterio (`app.venta_es_de`).
+*/
+export type Parte = 'veterinaria' | 'mayorista'
+
+export const CANALES_DE: Record<Parte, readonly Canal[]> = {
+  veterinaria: ['local', 'online'],
+  mayorista: ['mayorista'],
+}
+
+/** Para que cada parte recuerde su orden y su página, y baje su propio archivo. */
+export const sufijo = (parte: Parte) => (parte === 'mayorista' ? '-mayorista' : '')
+
+/** Sólo los renglones y los totales de esa parte. */
+export function ventasDeLaParte(v: VentasDelPeriodo, parte: Parte): VentasDelPeriodo {
+  const suyo = (c: Canal) => CANALES_DE[parte].includes(c)
+  return { ...v, lineas: v.lineas.filter((l) => suyo(l.canal)), canales: v.canales.filter((c) => suyo(c.canal)) }
+}
+
+/** La planilla, diciendo de qué parte son los números. */
+export function listadoDeLaParte(l: Listado, parte: Parte): Listado {
+  const aviso = parte === 'mayorista' ? 'Sólo las ventas del mayorista.' : 'Sólo la veterinaria (el local y la tienda online), sin el mayorista.'
+  const [titulo, ...resto] = l.antes ?? []
+  return { ...l, antes: titulo === undefined ? [aviso, ''] : [titulo, aviso, ...resto] }
+}
+
 /* ─── Por canal ─── */
 
 export interface FilaDeCanal {
@@ -373,8 +405,8 @@ export interface FilaDeCanal {
   parte: number
 }
 
-export function ventasPorCanal(canales: VentasDeCanal[]): FilaDeCanal[] {
-  const filas = (['local', 'online', 'mayorista'] as Canal[]).map((canal) => {
+export function ventasPorCanal(canales: VentasDeCanal[], cuales: readonly Canal[] = CANALES_DE.veterinaria): FilaDeCanal[] {
+  const filas = cuales.map((canal) => {
     const c = canales.find((x) => x.canal === canal)
     const ventas = c?.ventas ?? 0
     const vendido = c?.vendido ?? 0
@@ -812,8 +844,8 @@ export interface VentaDelDia {
   neto: number
 }
 
-export async function obtenerVentasPorDia(desde: string, hasta: string): Promise<VentaDelDia[]> {
-  const { data, error } = await supabase.rpc('reporte_ventas_por_dia', { p_desde: desde, p_hasta: hasta })
+export async function obtenerVentasPorDia(desde: string, hasta: string, parte: Parte): Promise<VentaDelDia[]> {
+  const { data, error } = await supabase.rpc('reporte_ventas_por_dia', { p_desde: desde, p_hasta: hasta, p_parte: parte })
   if (error) throw new Error(error.message)
   return ((data ?? []) as VentaDelDia[]).map((d) => ({ dia: String(d.dia), ventas: n(d.ventas), neto: n(d.neto) }))
 }
@@ -873,8 +905,8 @@ export interface FrecuenciaDeClientes {
   clientes: FrecuenciaDeCliente[]
 }
 
-export async function obtenerFrecuenciaDeClientes(): Promise<FrecuenciaDeClientes> {
-  const { data, error } = await supabase.rpc('reporte_clientes_frecuencia')
+export async function obtenerFrecuenciaDeClientes(parte: Parte): Promise<FrecuenciaDeClientes> {
+  const { data, error } = await supabase.rpc('reporte_clientes_frecuencia', { p_parte: parte })
   if (error) throw new Error(error.message)
   const f = data as FrecuenciaDeClientes
   return {
@@ -1195,8 +1227,8 @@ export interface MediosDePago {
   devuelto: number
 }
 
-export async function obtenerMediosDePago(desde: string, hasta: string): Promise<MediosDePago> {
-  const { data, error } = await supabase.rpc('reporte_medios_de_pago', { p_desde: desde, p_hasta: hasta })
+export async function obtenerMediosDePago(desde: string, hasta: string, parte: Parte): Promise<MediosDePago> {
+  const { data, error } = await supabase.rpc('reporte_medios_de_pago', { p_desde: desde, p_hasta: hasta, p_parte: parte })
   if (error) throw new Error(error.message)
   const d = data as MediosDePago
   return {
@@ -1441,13 +1473,13 @@ export interface ParVendido {
 }
 
 export interface ProductosJuntos {
-  /** Ventas del período (sin el mayorista). */
+  /** Ventas del período, de la parte pedida. */
   ventas: number
   pares: ParVendido[]
 }
 
-export async function obtenerProductosJuntos(desde: string, hasta: string): Promise<ProductosJuntos> {
-  const { data, error } = await supabase.rpc('reporte_productos_juntos', { p_desde: desde, p_hasta: hasta })
+export async function obtenerProductosJuntos(desde: string, hasta: string, parte: Parte): Promise<ProductosJuntos> {
+  const { data, error } = await supabase.rpc('reporte_productos_juntos', { p_desde: desde, p_hasta: hasta, p_parte: parte })
   if (error) throw new Error(error.message)
   const d = data as ProductosJuntos
   return {
@@ -1509,7 +1541,7 @@ export function juntosAListado(pares: ParJunto[], desde: string, hasta: string):
     ],
     [
       `Productos que se compran juntos, del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`,
-      `Pares que salieron en la misma venta 3 veces o más y al menos ${VECES_MAS_QUE_EL_AZAR} veces más que por casualidad. Sin el mayorista.`,
+      `Pares que salieron en la misma venta 3 veces o más y al menos ${VECES_MAS_QUE_EL_AZAR} veces más que por casualidad.`,
       '',
     ],
   )

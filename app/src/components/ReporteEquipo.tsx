@@ -1,9 +1,10 @@
+import { usePeriodo, type PeriodoElegido } from '@/lib/usePeriodo'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { hoyEnObera, sumarDias } from '@/lib/api/cheques'
 import { comparar, type Comparacion } from '@/lib/api/metricas'
-import { PERIODOS, periodoAnterior, rangoDe, type Periodo } from '@/lib/api/reportes'
+import { anteriorCompleto, obtenerMercaderia, PERIODOS, periodoAnterior, rangoDe, listadoDeLaParte, sufijo, type Parte, type Periodo } from '@/lib/api/reportes'
 import {
   DESDE_EL_PIN,
   DIAS_DE_LA_SEMANA,
@@ -46,10 +47,13 @@ import { botonChico, campoDeFiltro, tarjeta } from '@/estilos'
   ─────────────────────────────────────────────────────────────
 */
 
+/** En el mayorista cada venta es un pedido, y así se lo nombra. */
+const cosas = (parte: Parte) => (parte === 'mayorista' ? 'pedidos' : 'ventas')
+
 type Seccion = 'vendedores'
 const SECCIONES: [Seccion, string][] = [['vendedores', 'Vendedores']]
 
-export function ReporteEquipo() {
+export function ReporteEquipo({ parte, compartido }: { parte: Parte; compartido?: PeriodoElegido }) {
   const [seccion, setSeccion] = useState<Seccion>('vendedores')
   return (
     <div className="space-y-6">
@@ -57,35 +61,43 @@ export function ReporteEquipo() {
       {SECCIONES.length > 1 && (
         <Pildoras opciones={SECCIONES} elegida={seccion} elegir={setSeccion} />
       )}
-      {seccion === 'vendedores' && <Vendedores />}
+      {seccion === 'vendedores' && <Vendedores parte={parte} compartido={compartido} />}
     </div>
   )
 }
 
 /* ═══════════════════════ Vendedores ═══════════════════════ */
 
-function Vendedores() {
+function Vendedores({ parte, compartido }: { parte: Parte; compartido?: PeriodoElegido }) {
   const hoy = hoyEnObera()
   const [params, setParams] = useSearchParams()
-  const [periodo, setPeriodo] = useState<Periodo | 'otro'>('este_mes')
-  const [propio, setPropio] = useState(() => rangoDe('este_mes', hoy))
+  const suelto = usePeriodo()
+  const { periodo, setPeriodo, propio, setPropio } = compartido ?? suelto
 
   const { desde, hasta } = periodo === 'otro' ? propio : rangoDe(periodo, hoy)
   const valido = /^\d{4}-\d{2}-\d{2}$/.test(desde) && /^\d{4}-\d{2}-\d{2}$/.test(hasta) && desde <= hasta
 
   const datos = useQuery({
-    queryKey: ['reporte-equipo', desde, hasta],
-    queryFn: () => obtenerEquipo(desde, hasta),
+    queryKey: ['reporte-equipo', parte, desde, hasta],
+    queryFn: () => obtenerEquipo(desde, hasta, parte),
     enabled: valido,
   })
 
   // Contra el período anterior, sólo si los dos son de cuando ya se vendía con PIN.
   const anterior = valido ? periodoAnterior(desde, hasta) : null
-  const antesDelPin = valido && tocaAntesDelPin(desde)
-  const compara = anterior !== null && !antesDelPin && !tocaAntesDelPin(anterior.desde)
+  // El vendedor de un pedido mayorista sale del pedido, no del PIN: ahí alcanza con que el
+  // sistema ya se usara en todo el período anterior, como en la pestaña Ventas.
+  const mayorista = parte === 'mayorista'
+  const mercaderia = useQuery({ queryKey: ['reporte-mercaderia'], queryFn: obtenerMercaderia, enabled: mayorista })
+  const antesDelPin = !mayorista && valido && tocaAntesDelPin(desde)
+  const compara =
+    anterior !== null &&
+    (mayorista
+      ? mercaderia.isSuccess && anteriorCompleto(anterior, mercaderia.data.primera_venta)
+      : !antesDelPin && !tocaAntesDelPin(anterior.desde))
   const datosAnteriores = useQuery({
-    queryKey: ['reporte-equipo', anterior?.desde, anterior?.hasta],
-    queryFn: () => obtenerEquipo(anterior!.desde, anterior!.hasta),
+    queryKey: ['reporte-equipo', parte, anterior?.desde, anterior?.hasta],
+    queryFn: () => obtenerEquipo(anterior!.desde, anterior!.hasta, parte),
     enabled: compara,
   })
   const previo = compara && datosAnteriores.isSuccess ? vendidoPorClave(datosAnteriores.data.vendedores) : null
@@ -132,9 +144,12 @@ function Vendedores() {
         )}
         {valido && (
           <p className="text-xs text-piedra-500">
-            Del {fechaCorta(desde)} al {fechaCorta(hasta)}. Ventas cobradas, con las devoluciones ya restadas.
+            Del {fechaCorta(desde)} al {fechaCorta(hasta)}. {parte === 'mayorista' ? 'Pedidos facturados' : 'Ventas cobradas'}, con las devoluciones ya restadas.
             {compara && anterior && !datosAnteriores.isError && <> Comparado con el {fechaCorta(anterior.desde)} al {fechaCorta(anterior.hasta)}.</>}
-            {compara && datosAnteriores.isError && <> No se pudo traer el período anterior para comparar.</>}
+            {mayorista && anterior && mercaderia.isSuccess && !compara && (
+              <> No se compara con el período anterior: es de antes de que se usara el sistema.</>
+            )}
+            {((compara && datosAnteriores.isError) || (mayorista && mercaderia.isError)) && <> No se pudo traer el período anterior para comparar.</>}
           </p>
         )}
         {antesDelPin && (
@@ -152,6 +167,7 @@ function Vendedores() {
         <NoSePudo e={datos.error} />
       ) : elegido ? (
         <Ficha
+          parte={parte}
           clave={elegido}
           datos={datos.data}
           desde={desde}
@@ -160,6 +176,7 @@ function Vendedores() {
         />
       ) : (
         <TablaDeVendedores
+          parte={parte}
           datos={datos.data}
           previo={previo}
           compara={compara && !datosAnteriores.isError}
@@ -180,6 +197,7 @@ function comparacionDe(f: FilaDeVendedor, previo: Map<string, number> | null, co
 }
 
 function TablaDeVendedores({
+  parte,
   datos,
   previo,
   compara,
@@ -188,6 +206,7 @@ function TablaDeVendedores({
   hasta,
   elegir,
 }: {
+  parte: Parte
   datos: EquipoDelPeriodo
   previo: Map<string, number> | null
   compara: boolean
@@ -198,7 +217,7 @@ function TablaDeVendedores({
 }) {
   const filas = useMemo(() => filasDeVendedores(datos.vendedores), [datos])
   const t = totalesDelEquipo(filas)
-  const orden = useOrden('reporte-equipo-vendedores', filas, {
+  const orden = useOrden(`reporte-equipo-vendedores${sufijo(parte)}`, filas, {
     nombre: (f) => f.nombre,
     ventas: (f) => f.ventas,
     vendido: (f) => f.vendido,
@@ -208,10 +227,10 @@ function TablaDeVendedores({
     dias: (f) => f.dias,
     por_dia: (f) => f.por_dia,
   })
-  const enPantalla = usePaginaEnPantalla('reporte-equipo-vendedores', orden.filas, [desde, hasta, orden.orden])
+  const enPantalla = usePaginaEnPantalla(`reporte-equipo-vendedores${sufijo(parte)}`, orden.filas, [desde, hasta, orden.orden])
 
   if (filas.length === 0) {
-    return <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>No hubo ventas en este período.</p>
+    return <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>No hubo {cosas(parte)} en este período.</p>
   }
 
   const th = 'px-3 py-2.5 font-medium sm:px-4'
@@ -219,9 +238,9 @@ function TablaDeVendedores({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Dato titulo="Vendió el equipo" valor={moneda.format(t.vendido)} detalle="Cobrado menos devuelto" />
-        <Dato titulo="Ventas" valor={numero.format(t.ventas)} detalle="Cobradas en el período" />
-        <Dato titulo="Ticket promedio" valor={t.ticket === null ? '—' : moneda.format(t.ticket)} detalle="Por cada venta" />
+        <Dato titulo="Vendió el equipo" valor={moneda.format(t.vendido)} detalle={parte === 'mayorista' ? 'Facturado menos devuelto' : 'Cobrado menos devuelto'} />
+        <Dato titulo={parte === 'mayorista' ? 'Pedidos' : 'Ventas'} valor={numero.format(t.ventas)} detalle={parte === 'mayorista' ? 'Facturados en el período' : 'Cobradas en el período'} />
+        <Dato titulo="Ticket promedio" valor={t.ticket === null ? '—' : moneda.format(t.ticket)} detalle={parte === 'mayorista' ? 'Por cada pedido' : 'Por cada venta'} />
         <Dato
           titulo="Vendió más"
           valor={antesDelPin || !t.primero ? '—' : t.primero.nombre}
@@ -233,20 +252,20 @@ function TablaDeVendedores({
       <section className="space-y-3">
         <Encabezado
           titulo="Cada vendedor"
-          detalle="Tocá un nombre para ver su ficha. Las cuentas compartidas y las ventas sin vendedor van en gris y no cuentan para quién vendió más."
-          bajar={() => bajarListado(`vendedores-${desde}-al-${hasta}.xlsx`, vendedoresAListado(orden.filas, desde, hasta))}
+          detalle={`Tocá un nombre para ver su ficha. Las cuentas compartidas y ${parte === 'mayorista' ? 'los pedidos' : 'las ventas'} sin vendedor van en gris y no cuentan para quién vendió más.`}
+          bajar={() => bajarListado(`vendedores${sufijo(parte)}-${desde}-al-${hasta}.xlsx`, listadoDeLaParte(vendedoresAListado(orden.filas, desde, hasta), parte))}
         />
         <div className={`${tarjeta} overflow-hidden`}>
           <table className="w-full table-auto text-sm">
             <thead>
               <tr className="border-b border-borde text-left text-xs text-piedra-500">
                 <EncabezadoOrdenable columna="nombre" orden={orden} className={`${th} w-full`}>Vendedor</EncabezadoOrdenable>
-                <EncabezadoOrdenable columna="ventas" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap sm:table-cell`}>Ventas</EncabezadoOrdenable>
+                <EncabezadoOrdenable columna="ventas" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap sm:table-cell`}>{parte === 'mayorista' ? 'Pedidos' : 'Ventas'}</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="vendido" orden={orden} derecha className={`${th} text-right whitespace-nowrap`}>Vendido</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="parte" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap sm:table-cell`}>Parte</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="ticket" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap md:table-cell`}>Ticket</EncabezadoOrdenable>
-                <EncabezadoOrdenable columna="productos" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap lg:table-cell`}>Productos por venta</EncabezadoOrdenable>
-                <EncabezadoOrdenable columna="dias" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap lg:table-cell`}>Días</EncabezadoOrdenable>
+                <EncabezadoOrdenable columna="productos" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap xl:table-cell`}>Productos por {parte === 'mayorista' ? 'pedido' : 'venta'}</EncabezadoOrdenable>
+                <EncabezadoOrdenable columna="dias" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap xl:table-cell`}>Días</EncabezadoOrdenable>
                 <EncabezadoOrdenable columna="por_dia" orden={orden} derecha className={`${th} hidden text-right whitespace-nowrap md:table-cell`}>Por día</EncabezadoOrdenable>
               </tr>
             </thead>
@@ -262,10 +281,10 @@ function TablaDeVendedores({
                       {f.nombre}
                     </button>
                     <p className="text-xs text-piedra-400">
-                      {f.persona ? f.rol : f.id === null ? 'Tienda online y otras' : 'Cuenta compartida'}
+                      {f.persona ? f.rol : f.id === null ? (parte === 'mayorista' ? 'Pedidos sin vendedor' : 'Tienda online y otras') : 'Cuenta compartida'}
                       {/* En el teléfono, lo que no entra en columnas va abajo del nombre. */}
                       <span className="sm:hidden">
-                        {' '}· {numero.format(f.ventas)} ventas · {porcentaje(f.parte)}
+                        {' '}· {numero.format(f.ventas)} {f.ventas === 1 ? cosas(parte).slice(0, -1) : cosas(parte)} · {porcentaje(f.parte)}
                         {f.ticket !== null && <> · ticket {moneda.format(f.ticket)}</>}
                         {f.por_dia !== null && <> · {moneda.format(f.por_dia)} por día</>}
                       </span>
@@ -278,8 +297,8 @@ function TablaDeVendedores({
                   </td>
                   <td className={`${td} hidden text-right tabular-nums text-piedra-700 sm:table-cell`}>{porcentaje(f.parte)}</td>
                   <td className={`${td} hidden text-right whitespace-nowrap tabular-nums text-piedra-700 md:table-cell`}>{f.ticket === null ? '—' : moneda.format(f.ticket)}</td>
-                  <td className={`${td} hidden text-right tabular-nums text-piedra-700 lg:table-cell`}>{f.productos_por_venta === null ? '—' : decimal(f.productos_por_venta)}</td>
-                  <td className={`${td} hidden text-right tabular-nums text-piedra-700 lg:table-cell`}>{numero.format(f.dias)}</td>
+                  <td className={`${td} hidden text-right tabular-nums text-piedra-700 xl:table-cell`}>{f.productos_por_venta === null ? '—' : decimal(f.productos_por_venta)}</td>
+                  <td className={`${td} hidden text-right tabular-nums text-piedra-700 xl:table-cell`}>{numero.format(f.dias)}</td>
                   <td className={`${td} hidden text-right whitespace-nowrap tabular-nums text-piedra-700 md:table-cell`}>{f.por_dia === null ? '—' : moneda.format(f.por_dia)}</td>
                 </tr>
               ))}
@@ -295,12 +314,14 @@ function TablaDeVendedores({
 /* ═══════════════════════ La ficha de un vendedor ═══════════════════════ */
 
 function Ficha({
+  parte,
   clave,
   datos,
   desde,
   hasta,
   volver,
 }: {
+  parte: Parte
   clave: string
   datos: EquipoDelPeriodo
   desde: string
@@ -327,22 +348,22 @@ function Ficha({
         <Volver volver={volver} />
         <h2 className="text-lg font-semibold text-tinta">{f.nombre}</h2>
         <p className="text-xs text-piedra-500">
-          {f.persona ? f.rol : f.id === null ? 'Ventas sin vendedor (tienda online y otras)' : 'Cuenta de una PC compartida'}
+          {f.persona ? f.rol : f.id === null ? (parte === 'mayorista' ? 'Pedidos sin vendedor' : 'Ventas sin vendedor (tienda online y otras)') : 'Cuenta de una PC compartida'}
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Dato titulo="Vendido" valor={moneda.format(f.vendido)} detalle={`${porcentaje(f.parte)} del equipo`} />
-        <Dato titulo="Ventas" valor={numero.format(f.ventas)} detalle={`En ${numero.format(f.dias)} ${f.dias === 1 ? 'día' : 'días'}`} />
-        <Dato titulo="Ticket promedio" valor={f.ticket === null ? '—' : moneda.format(f.ticket)} detalle={f.productos_por_venta === null ? '—' : `${decimal(f.productos_por_venta)} productos por venta`} />
-        <Dato titulo="Por día trabajado" valor={f.por_dia === null ? '—' : moneda.format(f.por_dia)} detalle="Vendido ÷ días con ventas" />
+        <Dato titulo={parte === 'mayorista' ? 'Pedidos' : 'Ventas'} valor={numero.format(f.ventas)} detalle={`En ${numero.format(f.dias)} ${f.dias === 1 ? 'día' : 'días'}`} />
+        <Dato titulo="Ticket promedio" valor={f.ticket === null ? '—' : moneda.format(f.ticket)} detalle={f.productos_por_venta === null ? '—' : `${decimal(f.productos_por_venta)} productos por ${parte === 'mayorista' ? 'pedido' : 'venta'}`} />
+        <Dato titulo="Por día trabajado" valor={f.por_dia === null ? '—' : moneda.format(f.por_dia)} detalle={`Vendido ÷ días con ${cosas(parte)}`} />
       </div>
 
       <Semanas clave={clave} datos={datos} personas={personas} desde={desde} hasta={hasta} />
-      <Horas clave={clave} datos={datos} />
+      <Horas parte={parte} clave={clave} datos={datos} />
       <QueVende clave={clave} datos={datos} />
       <Margen f={f} />
-      <PreciosCambiados f={f} datos={datos} desde={desde} hasta={hasta} />
+      <PreciosCambiados parte={parte} f={f} datos={datos} desde={desde} hasta={hasta} />
 
       <section className="space-y-3">
         <Encabezado titulo="Anuladas, devueltas y sin terminar" detalle="Las anuladas y las sin terminar, por el día en que se cargaron." />
@@ -358,11 +379,11 @@ function Ficha({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <Dato titulo="Clientes distintos" valor={numero.format(d.clientes)} detalle="Con nombre" />
           <Dato
-            titulo="Ventas con nombre"
+            titulo={parte === 'mayorista' ? 'Pedidos con nombre' : 'Ventas con nombre'}
             valor={numero.format(d.ventas_con_cliente)}
-            detalle={d.ventas > 0 ? `${porcentaje((d.ventas_con_cliente / d.ventas) * 100)} de sus ventas` : '—'}
+            detalle={d.ventas > 0 ? `${porcentaje((d.ventas_con_cliente / d.ventas) * 100)} de sus ${cosas(parte)}` : '—'}
           />
-          <Dato titulo="A cuenta corriente" valor={moneda.format(d.a_cuenta)} detalle={d.cobrado > 0 ? `${porcentaje((d.a_cuenta / d.cobrado) * 100)} de lo cobrado` : '—'} />
+          <Dato titulo="A cuenta corriente" valor={moneda.format(d.a_cuenta)} detalle={d.cobrado > 0 ? `${porcentaje((d.a_cuenta / d.cobrado) * 100)} de lo ${parte === 'mayorista' ? 'facturado' : 'cobrado'}` : '—'} />
         </div>
       </section>
     </div>
@@ -413,19 +434,19 @@ function Semanas({ clave, datos, personas, desde, hasta }: { clave: string; dato
 /* Cinco tonos, del más claro al más fuerte. Escritos enteros para que Tailwind los vea. */
 const TONOS = ['bg-piedra-50', 'bg-marca-100', 'bg-marca-300', 'bg-marca-500', 'bg-marca-700'] as const
 
-function Horas({ clave, datos }: { clave: string; datos: EquipoDelPeriodo }) {
+function Horas({ parte, clave, datos }: { parte: Parte; clave: string; datos: EquipoDelPeriodo }) {
   const m = mapaDeHoras(clave, datos.horas)
   const tono = (v: number) => (v === 0 || m.maximo === 0 ? TONOS[0] : TONOS[Math.min(4, Math.ceil((v / m.maximo) * 4))])
   return (
     <section className="space-y-3">
-      <Encabezado titulo="Cuándo vende" detalle="Cantidad de ventas por día de la semana y hora en que se cargaron. Más oscuro, más ventas." />
+      <Encabezado titulo="Cuándo vende" detalle={parte === 'mayorista' ? 'Cantidad de pedidos por día de la semana y hora en que se facturaron. Más oscuro, más pedidos.' : 'Cantidad de ventas por día de la semana y hora en que se cargaron. Más oscuro, más ventas.'} />
       {m.horas.length === 0 ? (
         <p className={`${tarjeta} px-4 py-3 text-sm text-piedra-500`}>Sin ventas en el período.</p>
       ) : (
         <div className={`${tarjeta} space-y-3 p-3 sm:p-4`}>
           <div
             role="img"
-            aria-label={resumenDeHoras(m)}
+            aria-label={resumenDeHoras(m, parte)}
             className="grid gap-0.5 text-[11px] text-piedra-500 sm:gap-1 sm:text-xs"
             style={{ gridTemplateColumns: `2rem repeat(${m.horas.length}, minmax(0, 1fr))` }}
           >
@@ -434,10 +455,10 @@ function Horas({ clave, datos }: { clave: string; datos: EquipoDelPeriodo }) {
               <span key={h} className="text-center tabular-nums">{i % 2 === 0 ? h : ''}</span>
             ))}
             {m.dias.map((dia) => (
-              <FilaDeHoras key={dia} dia={dia} valores={m.ventas[dia - 1]} horas={m.horas} tono={tono} />
+              <FilaDeHoras parte={parte} key={dia} dia={dia} valores={m.ventas[dia - 1]} horas={m.horas} tono={tono} />
             ))}
           </div>
-          <p className="text-xs text-piedra-600">{resumenDeHoras(m)}</p>
+          <p className="text-xs text-piedra-600">{resumenDeHoras(m, parte)}</p>
           <p className="flex items-center justify-end gap-1 text-xs text-piedra-500" aria-hidden="true">
             <span>Menos</span>
             {TONOS.map((t) => <span key={t} className={`h-3 w-3 rounded-sm ring-1 ring-borde ${t}`} aria-hidden="true" />)}
@@ -450,15 +471,15 @@ function Horas({ clave, datos }: { clave: string; datos: EquipoDelPeriodo }) {
 }
 
 /* La franja de más ventas, en palabras: para el celular, donde no se puede pasar el mouse por encima. */
-function resumenDeHoras(m: ReturnType<typeof mapaDeHoras>): string {
+function resumenDeHoras(m: ReturnType<typeof mapaDeHoras>, parte: Parte): string {
   let mejor = { dia: 0, i: 0, v: 0 }
   m.ventas.forEach((fila, d) => fila.forEach((v, i) => { if (v > mejor.v) mejor = { dia: d, i, v } }))
-  if (mejor.v === 0) return 'Sin ventas en el período.'
+  if (mejor.v === 0) return `Sin ${cosas(parte)} en el período.`
   const h = m.horas[mejor.i]
-  return `Donde más vende: ${DIAS_DE_LA_SEMANA[mejor.dia]} de ${h} a ${h + 1} (${mejor.v} ${mejor.v === 1 ? 'venta' : 'ventas'}).`
+  return `Donde más vende: ${DIAS_DE_LA_SEMANA[mejor.dia]} de ${h} a ${h + 1} (${mejor.v} ${mejor.v === 1 ? cosas(parte).slice(0, -1) : cosas(parte)}).`
 }
 
-function FilaDeHoras({ dia, valores, horas, tono }: { dia: number; valores: number[]; horas: number[]; tono: (v: number) => string }) {
+function FilaDeHoras({ parte, dia, valores, horas, tono }: { parte: Parte; dia: number; valores: number[]; horas: number[]; tono: (v: number) => string }) {
   const nombre = DIAS_DE_LA_SEMANA[dia - 1]
   return (
     <>
@@ -466,7 +487,7 @@ function FilaDeHoras({ dia, valores, horas, tono }: { dia: number; valores: numb
       {valores.map((v, i) => (
         <span
           key={horas[i]}
-          title={`${nombre} de ${horas[i]} a ${horas[i] + 1}: ${v} ${v === 1 ? 'venta' : 'ventas'}`}
+          title={`${nombre} de ${horas[i]} a ${horas[i] + 1}: ${v} ${v === 1 ? cosas(parte).slice(0, -1) : cosas(parte)}`}
           className={`h-5 rounded-sm sm:h-6 ${tono(v)}`}
         />
       ))}
@@ -555,16 +576,16 @@ function Margen({ f }: { f: FilaDeVendedor }) {
   )
 }
 
-function PreciosCambiados({ f, datos, desde, hasta }: { f: FilaDeVendedor; datos: EquipoDelPeriodo; desde: string; hasta: string }) {
+function PreciosCambiados({ parte, f, datos, desde, hasta }: { parte: Parte; f: FilaDeVendedor; datos: EquipoDelPeriodo; desde: string; hasta: string }) {
   const filas = useMemo(() => preciosDe(f.clave, datos.precios_cambiados), [f.clave, datos])
-  const orden = useOrden('reporte-equipo-precios', filas, {
+  const orden = useOrden(`reporte-equipo-precios${sufijo(parte)}`, filas, {
     dia: (p) => p.dia,
     producto: (p) => p.descripcion,
     lista: (p) => p.precio_lista,
     cobrado: (p) => p.precio_cobrado,
     diferencia: (p) => p.diferencia,
   })
-  const enPantalla = usePaginaEnPantalla('reporte-equipo-precios', orden.filas, [f.clave, desde, hasta, orden.orden])
+  const enPantalla = usePaginaEnPantalla(`reporte-equipo-precios${sufijo(parte)}`, orden.filas, [f.clave, desde, hasta, orden.orden])
   const d = f.datos
   const th = 'px-3 py-2.5 font-medium sm:px-4'
   const td = 'px-3 py-2.5 sm:px-4'
@@ -573,7 +594,7 @@ function PreciosCambiados({ f, datos, desde, hasta }: { f: FilaDeVendedor; datos
       <Encabezado
         titulo="Precios cambiados"
         detalle="Renglones en que se cambió el precio de la lista. Precios de contado, sin el recargo de la forma de pago."
-        bajar={filas.length > 0 ? () => bajarListado(`precios-cambiados-${f.nombre}-${desde}-al-${hasta}.xlsx`, preciosAListado(f.nombre, orden.filas, desde, hasta)) : undefined}
+        bajar={filas.length > 0 ? () => bajarListado(`precios-cambiados${sufijo(parte)}-${f.nombre}-${desde}-al-${hasta}.xlsx`, listadoDeLaParte(preciosAListado(f.nombre, orden.filas, desde, hasta), parte)) : undefined}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Dato titulo="Rebajados" valor={numero.format(d.rebajas)} detalle={`${moneda.format(d.rebajado)} que no se cobró`} alerta={d.rebajado > 0} />
