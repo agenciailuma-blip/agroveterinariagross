@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agregarAlModificar,
   agregarLinea,
   catalogoDelCliente,
   cambiarCantidad,
+  cambioElPedido,
   cantidadesCorregidas,
   enlaceMapa,
+  esCambioNuestro,
   filtrarClientes,
   frenadoPorVencido,
   numeroWhatsapp,
@@ -72,6 +75,54 @@ describe('armar el pedido', () => {
 
   it('el total redondea cada renglón al centavo, como la base', () => {
     expect(totalDe([{ cantidad: 3, precio: 0.335 }, { cantidad: 1, precio: 10 }])).toBeCloseTo(11.01, 2)
+  })
+})
+
+describe('modificar un pedido que ya llegó', () => {
+  const renglon = (id: string, cantidad: number, precio: number): LineaPedidoMayorista => ({
+    producto_id: id, codigo: id.toUpperCase(), nombre: `Producto ${id}`, cantidad, precio, precio_lista: precio, stock: 10,
+  })
+  const pedido = { lineas: [renglon('a', 2, 100), renglon('b', 1, 50)], observaciones: null }
+
+  it('lo que ya estaba conserva su precio aunque la lista haya subido', () => {
+    const l = agregarAlModificar(pedido.lineas, producto('a', 130), 1, pedido.lineas)
+    expect(l.find((x) => x.producto_id === 'a')).toMatchObject({ cantidad: 3, precio: 100 })
+  })
+
+  it('sacarlo y volver a ponerlo no le cambia el precio', () => {
+    const sin = cambiarCantidad(pedido.lineas, 'a', 0)
+    const l = agregarAlModificar(sin, producto('a', 130), 1, pedido.lineas)
+    expect(l.find((x) => x.producto_id === 'a')).toMatchObject({ cantidad: 1, precio: 100, precio_lista: 100 })
+  })
+
+  it('lo que se agrega va al precio de hoy', () => {
+    const l = agregarAlModificar(pedido.lineas, producto('c', 80), 1, pedido.lineas)
+    expect(l.find((x) => x.producto_id === 'c')).toMatchObject({ precio: 80, precio_lista: 80 })
+  })
+
+  it('sin tocar nada, o en otro orden, no hay cambios que guardar', () => {
+    expect(cambioElPedido(pedido, pedido.lineas, '')).toBe(false)
+    expect(cambioElPedido(pedido, [...pedido.lineas].reverse(), '  ')).toBe(false)
+  })
+
+  it('después de un corte: es lo nuestro sólo si es lo que se mandó y nadie más lo tocó', () => {
+    const mandado = { lineas: cambiarCantidad(pedido.lineas, 'a', 5), observaciones: 'Nota' }
+    const guardado = { lineas: [renglon('a', 5, 100), renglon('b', 1, 50)], observaciones: 'Nota', revision: 4 }
+    expect(esCambioNuestro(3, [mandado], guardado, true)).toBe(true)
+    expect(esCambioNuestro(3, [mandado], { ...guardado, revision: 5 }, true)).toBe(false)
+    expect(esCambioNuestro(3, [mandado], { ...guardado, lineas: [renglon('a', 6, 100), renglon('b', 1, 50)] }, true)).toBe(false)
+    expect(esCambioNuestro(3, [], guardado, true)).toBe(false)
+    // La lista subió: sin permiso de precio, el de la base manda y sigue siendo lo nuestro.
+    const otroPrecio = { ...guardado, lineas: [renglon('a', 5, 100), renglon('b', 1, 60)] }
+    expect(esCambioNuestro(3, [mandado], otroPrecio, false)).toBe(true)
+    expect(esCambioNuestro(3, [mandado], otroPrecio, true)).toBe(false)
+  })
+
+  it('cantidad, producto cambiado, precio o nota cuentan como cambio', () => {
+    expect(cambioElPedido(pedido, cambiarCantidad(pedido.lineas, 'a', 5), '')).toBe(true)
+    expect(cambioElPedido(pedido, [pedido.lineas[0], renglon('c', 1, 50)], '')).toBe(true)
+    expect(cambioElPedido(pedido, [pedido.lineas[0], { ...pedido.lineas[1], precio: 40 }], '')).toBe(true)
+    expect(cambioElPedido(pedido, pedido.lineas, 'Para el jueves')).toBe(true)
   })
 })
 

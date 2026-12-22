@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import PanelDeFiltros from '@/components/PanelDeFiltros'
@@ -21,16 +21,19 @@ import { boton, botonChico, campo, tarjeta } from '@/estilos'
 import { useListaConFlechas } from '@/lib/buscador'
 import { MarcaProforma } from '@/pages/MayoristaClientes'
 import {
+  agregarAlModificar,
   agregarLinea,
   autorizarVencido,
   buscarProductos,
   catalogoDelCliente,
   cambiarCantidad,
+  cambioElPedido,
   cancelarPedido,
   cantidadesCorregidas,
   confirmarPedido,
   encolarPedido,
   enviarCola,
+  esFallaDeRed,
   ETIQUETA_ESTADO,
   facturarPedido,
   filtrarClientes,
@@ -39,14 +42,18 @@ import {
   leerClientes,
   listarPedidos,
   mandarPedidoPorMail,
+  modificarPedido,
   pedidosEnCola,
   sacarDeLaCola,
   totalDe,
+  esCambioNuestro,
   type ClienteMayorista,
   type EstadoPedidoMayorista,
+  type IntentoCortado,
   type LineaArmada,
   type PedidoArmado,
   type PedidoMayorista,
+  type ProductoMayorista,
   type VistaMayorista,
 } from '@/lib/api/mayorista'
 import { usePaginaEnPantalla } from '@/lib/usePagina'
@@ -60,6 +67,7 @@ import Paginador from '@/components/Paginador'
 
   · El vendedor de calle lo arma en el teléfono, parado frente al
     cliente, y lo manda. Ve los suyos y en qué quedaron.
+  · Hasta que el local lo corrobora, lo puede modificar.
   · El local lo recibe, el depósito corrobora que esté todo —y corrige
     lo que falte—, y se factura o sale con comprobante interno, a la
     cuenta corriente del cliente. Después, el remito.
@@ -138,6 +146,17 @@ export default function Mayorista() {
   // Desde la lista de clientes se llega con el cliente ya elegido.
   const clienteParaArmar = params.get('cliente')
   const [armando, setArmando] = useState(vende && clienteParaArmar !== null)
+  // El pedido que se modifica, como estaba al abrirlo, y los renglones con los que arranca.
+  const [modificando, setModificando] = useState<{ pedido: PedidoMayorista; lineas: LineaArmada[] } | null>(null)
+
+  // En el teléfono se entra a modificar desde el pie de la ficha: sin esto,
+  // la pantalla nueva —y al volver, el aviso de que se guardó— queda arriba, sin verse.
+  const arriba = useRef<HTMLDivElement>(null)
+  const estabaModificando = useRef(false)
+  useEffect(() => {
+    if (estabaModificando.current !== (modificando !== null)) arriba.current?.scrollIntoView({ block: 'start' })
+    estabaModificando.current = modificando !== null
+  }, [modificando])
 
   function refrescar() {
     qc.invalidateQueries({ queryKey: ['mayorista-pedidos'] })
@@ -178,6 +197,28 @@ export default function Mayorista() {
     )
   }
 
+  if (modificando) {
+    return (
+      <div ref={arriba} className="scroll-mt-32">
+        <ArmarPedido
+          clienteInicial={modificando.pedido.cliente_id}
+          modificar={modificando}
+          onCerrar={() => {
+            setModificando(null)
+            refrescar()
+          }}
+          onListo={async (m) => {
+            // La ficha vuelve ya con lo nuevo: con lo viejo, avisaría que «otro» lo modificó.
+            await qc.invalidateQueries({ queryKey: ['mayorista-pedidos'] })
+            setModificando(null)
+            avisar(m)
+            refrescar()
+          }}
+        />
+      </div>
+    )
+  }
+
   if (armando) {
     return (
       <ArmarPedido
@@ -200,7 +241,7 @@ export default function Mayorista() {
   const elegido = filas.find((p) => p.id === elegidoId) ?? null
 
   return (
-    <div className="space-y-5">
+    <div ref={arriba} className="scroll-mt-32 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-tinta">Pedidos mayoristas</h1>
@@ -303,6 +344,11 @@ export default function Mayorista() {
             key={elegido.id}
             p={elegido}
             onCerrar={() => setElegidoId(null)}
+            onModificar={(lineas) => {
+              setAviso(null)
+              setError(null)
+              setModificando({ pedido: elegido, lineas })
+            }}
             onAviso={(m) => {
               avisar(m)
               refrescar()
@@ -378,20 +424,23 @@ function Cola({ cola, onEnviados }: { cola: PedidoArmado[]; onEnviados: (n: numb
 }
 
 // ───────────────────────────────────────────────────────────────
-// Armar un pedido, en el teléfono
+// Armar un pedido, en el teléfono, o modificar uno que ya llegó
 // ───────────────────────────────────────────────────────────────
 
 function ArmarPedido({
   clienteInicial,
+  modificar = null,
   onCerrar,
   onListo,
 }: {
   clienteInicial: string | null
+  modificar?: { pedido: PedidoMayorista; lineas: LineaArmada[] } | null
   onCerrar: () => void
-  onListo: (mensaje: string) => void
+  onListo: (mensaje: string) => void | Promise<void>
 }) {
   const { tienePermiso } = useAuth()
-  const cambiaPrecio = tienePermiso('mayorista.cambiar_precio')
+  // En el pedido de otro, no: al facturar quedaría anotado que lo cambió su vendedor.
+  const cambiaPrecio = tienePermiso('mayorista.cambiar_precio') && (!modificar || modificar.pedido.propio)
 
   const catalogo = useQuery({ queryKey: ['mayorista-catalogo'], queryFn: leerCatalogo, staleTime: 5 * 60_000 })
   const clientes = useQuery({ queryKey: ['mayorista-clientes'], queryFn: leerClientes, staleTime: 5 * 60_000 })
@@ -399,9 +448,16 @@ function ArmarPedido({
   const [clienteId, setClienteId] = useState<string | null>(clienteInicial)
   const [buscarCliente, setBuscarCliente] = useState('')
   const [buscarProducto, setBuscarProducto] = useState('')
-  const [lineas, setLineas] = useState<LineaArmada[]>([])
-  const [observaciones, setObservaciones] = useState('')
+  const [lineas, setLineas] = useState<LineaArmada[]>(modificar?.lineas ?? [])
+  // Con un cero recién escrito el renglón sigue a la vista, pero no va: en el
+  // teléfono se puede tocar Guardar sin que el campo haya perdido el foco.
+  const vigentes = useMemo(() => lineas.filter((l) => l.cantidad > 0), [lineas])
+  const [observaciones, setObservaciones] = useState(modificar?.pedido.observaciones ?? '')
   const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Los guardados que se cortaron: pudieron entrar igual. Y la revisión sobre la que se guarda.
+  const [cortes, setCortes] = useState<IntentoCortado[]>([])
+  const revision = useRef(modificar?.pedido.revision ?? 0)
 
   const cliente = clientes.data?.datos.find((c) => c.id === clienteId) ?? null
   const encontrados = useMemo(
@@ -416,16 +472,86 @@ function ArmarPedido({
     [catalogo.data, buscarProducto, cliente],
   )
   const flechasCliente = useListaConFlechas(encontrados, (c) => setClienteId(c.id))
-  const flechas = useListaConFlechas(productos, (p) => setLineas((l) => agregarLinea(l, p, 1)))
+  const agregar = (p: ProductoMayorista) =>
+    setLineas((l) => (modificar ? agregarAlModificar(l, p, 1, modificar.pedido.lineas) : agregarLinea(l, p, 1)))
+  const flechas = useListaConFlechas(productos, agregar)
+  const hayCambios = modificar !== null && (cortes.length > 0 || cambioElPedido(modificar.pedido, vigentes, observaciones))
+
+  async function alVolver() {
+    if (hayCambios) {
+      const ok = await confirmar({
+        titulo: 'Salir sin guardar',
+        detalle:
+          cortes.length > 0
+            ? `Se cortó la señal al guardar el pedido ${modificar!.pedido.numero}: si salís, fijate cómo quedó.`
+            : `Los cambios del pedido ${modificar!.pedido.numero} se pierden: queda como estaba.`,
+        aceptar: 'Salir sin guardar',
+        peligro: true,
+      })
+      if (!ok) return
+    }
+    onCerrar()
+  }
+
+  async function alGuardar() {
+    if (!modificar || vigentes.length === 0) return
+    const p = modificar.pedido
+    setEnviando(true)
+    setError(null)
+    const guardar = () => modificarPedido({ id: p.id, revision: revision.current }, vigentes, observaciones)
+    try {
+      try {
+        await guardar()
+      } catch (e) {
+        if (cortes.length === 0 || esFallaDeRed(e)) throw e
+        // «El pedido cambió»: puede ser lo nuestro, que entró sin que llegara la respuesta.
+        const ahora = (await listarPedidos('pendientes')).find((x) => x.id === p.id)
+        if (!ahora || !esCambioNuestro(revision.current, cortes, ahora, cambiaPrecio)) throw e
+        revision.current = ahora.revision
+        if (cambioElPedido(ahora, vigentes, observaciones, cambiaPrecio)) await guardar()
+      }
+    } catch (e) {
+      const corte = esFallaDeRed(e)
+      if (corte) setCortes((c) => [...c, { lineas: vigentes, observaciones }])
+      // Se queda en la pantalla: lo que se cambió no se pierde.
+      setError(
+        corte
+          ? 'Se cortó la señal antes de terminar de guardar. No cierres esta pantalla y tocá Guardar de nuevo cuando vuelva.'
+          : enCastellano(e, 'No se pudieron guardar los cambios.'),
+      )
+      setEnviando(false)
+      return
+    }
+
+    // El cliente ya tiene el detalle anterior: se ofrece mandarle el nuevo, no sale solo.
+    let mail = ''
+    if (p.mail_estado === 'enviado' && p.mail_destinatario) {
+      const mandar = await confirmar({
+        titulo: '¿Mandarle el pedido actualizado?',
+        detalle: `Los cambios ya se guardaron. ${p.cliente_nombre} había recibido el detalle anterior en ${p.mail_destinatario}.`,
+        aceptar: 'Mandar el mail',
+        cancelar: 'No mandar',
+      })
+      if (mandar) {
+        try {
+          await mandarPedidoPorMail(p.id, p.mail_destinatario)
+          mail = ` Le mandamos el detalle nuevo a ${p.mail_destinatario}.`
+        } catch (e) {
+          mail = ` El mail no salió: ${enCastellano(e)}`
+        }
+      }
+    }
+    await onListo(`Pedido ${p.numero}: cambios guardados.${mail}`)
+  }
 
   async function alMandar() {
-    if (!cliente || lineas.length === 0) return
+    if (!cliente || vigentes.length === 0) return
     setEnviando(true)
     const pedido: PedidoArmado = {
       id: crypto.randomUUID(),
       cliente_id: cliente.id,
       cliente_nombre: cliente.nombre,
-      lineas,
+      lineas: vigentes,
       observaciones: observaciones.trim(),
       armado_en: new Date().toISOString(),
     }
@@ -449,10 +575,13 @@ function ArmarPedido({
   const copia = catalogo.data?.deLaCopia || clientes.data?.deLaCopia
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    // Mientras guarda no se toca nada: lo que se cambiara ahí no iría y se perdería.
+    <div inert={enviando} className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight text-tinta">Nuevo pedido</h1>
-        <button onClick={onCerrar} className={boton.suave}>
+        <h1 className="text-xl font-semibold tracking-tight text-tinta">
+          {modificar ? `Modificar el pedido ${modificar.pedido.numero}` : 'Nuevo pedido'}
+        </h1>
+        <button onClick={alVolver} disabled={enviando} className={boton.suave}>
           Volver
         </button>
       </div>
@@ -465,7 +594,18 @@ function ArmarPedido({
       )}
 
       {/* ── El cliente ── */}
-      {!cliente ? (
+      {modificar ? (
+        <section className={`${tarjeta} space-y-2 p-4`}>
+          <div className="min-w-0">
+            <p className="text-xs text-piedra-500">Cliente</p>
+            <p className="break-words font-semibold text-tinta">{modificar.pedido.cliente_nombre}</p>
+            <p className="truncate text-xs text-piedra-500">
+              {[modificar.pedido.cliente_localidad, modificar.pedido.cliente_ruta, cliente?.lista_nombre].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          {cliente && <AvisosDelCliente c={cliente} />}
+        </section>
+      ) : !cliente ? (
         <section className={`${tarjeta} space-y-3 p-4`}>
           <h2 className="text-sm font-semibold text-tinta">¿A quién?</h2>
           <input
@@ -532,15 +672,22 @@ function ArmarPedido({
       )}
 
       {/* ── Los productos ── */}
-      {cliente && (
+      {(cliente || modificar) && (
         <section className={`${tarjeta} space-y-3 p-4`}>
           <h2 className="text-sm font-semibold text-tinta">Productos</h2>
+          {modificar && !cliente && !clientes.isPending && (
+            <p className="text-sm text-piedra-500">
+              No se pudo leer la lista de precios del cliente: se pueden cambiar cantidades y sacar productos, pero no
+              agregar.
+            </p>
+          )}
           <input
             value={buscarProducto}
             onChange={(e) => setBuscarProducto(e.target.value)}
             onKeyDown={(e) => flechas.teclas(e)}
-            placeholder="Buscar por nombre o código"
-            className={campo}
+            placeholder={modificar ? 'Buscar un producto para agregar' : 'Buscar por nombre o código'}
+            disabled={!cliente}
+            className={`${campo} disabled:opacity-40`}
           />
           {catalogo.isError && (
             <p role="alert" className="text-sm text-red-700">
@@ -558,7 +705,7 @@ function ArmarPedido({
               {productos.map((p, i) => (
                 <li key={p.producto_id}>
                   <button
-                    onClick={() => setLineas((l) => agregarLinea(l, p, 1))}
+                    onClick={() => agregar(p)}
                     onMouseMove={() => flechas.setMarcado(i)}
                     data-marcado={i === flechas.marcado}
                     className={'flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left ' + (i === flechas.marcado ? 'fila-marcada' : 'hover:bg-marca-50/40')}
@@ -591,6 +738,9 @@ function ArmarPedido({
                   l={l}
                   cambiaPrecio={cambiaPrecio}
                   onCantidad={(c) => setLineas((ls) => cambiarCantidad(ls, l.producto_id, c))}
+                  onEscribir={(cantidad) =>
+                    setLineas((ls) => ls.map((x) => (x.producto_id === l.producto_id ? { ...x, cantidad } : x)))
+                  }
                   onPrecio={(precio) =>
                     setLineas((ls) => ls.map((x) => (x.producto_id === l.producto_id ? { ...x, precio } : x)))
                   }
@@ -601,7 +751,13 @@ function ArmarPedido({
         </section>
       )}
 
-      {cliente && lineas.length > 0 && (
+      {modificar && vigentes.length === 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+          El pedido quedó sin productos. Agregá alguno, o volvé y cancelá el pedido.
+        </p>
+      )}
+
+      {(cliente || modificar) && vigentes.length > 0 && (
         <section className={`${tarjeta} space-y-3 p-4`}>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-piedra-600">Para el local</span>
@@ -615,12 +771,23 @@ function ArmarPedido({
           </label>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-piedra-600">
-              Total <span className="text-lg font-semibold tabular-nums text-tinta">{moneda.format(totalDe(lineas))}</span>
+              Total <span className="text-lg font-semibold tabular-nums text-tinta">{moneda.format(totalDe(vigentes))}</span>
             </p>
-            <button onClick={alMandar} disabled={enviando} className={boton.principal}>
-              {enviando ? 'Mandando…' : 'Mandar al local'}
-            </button>
+            {modificar ? (
+              <button onClick={alGuardar} disabled={enviando || !hayCambios} className={boton.principal}>
+                {enviando ? 'Guardando…' : 'Guardar los cambios'}
+              </button>
+            ) : (
+              <button onClick={alMandar} disabled={enviando} className={boton.principal}>
+                {enviando ? 'Mandando…' : 'Mandar al local'}
+              </button>
+            )}
           </div>
+          {error && (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+              {error}
+            </p>
+          )}
         </section>
       )}
     </div>
@@ -654,13 +821,18 @@ function LineaDelPedido({
   l,
   cambiaPrecio,
   onCantidad,
+  onEscribir,
   onPrecio,
 }: {
   l: LineaArmada
   cambiaPrecio: boolean
   onCantidad: (c: number) => void
+  /** Lo que se va escribiendo: un cero todavía no saca el renglón. */
+  onEscribir: (c: number) => void
   onPrecio: (p: number) => void
 }) {
+  // Mientras se escribe, el campo puede quedar vacío: borrar el 2 para poner 5 no saca el producto.
+  const [escrito, setEscrito] = useState<string | null>(null)
   return (
     <li className="space-y-1.5">
       <div className="flex items-start justify-between gap-3">
@@ -675,7 +847,10 @@ function LineaDelPedido({
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center rounded-lg ring-1 ring-borde">
           <button
-            onClick={() => onCantidad(l.cantidad - 1)}
+            onClick={() => {
+              setEscrito(null)
+              onCantidad(l.cantidad - 1)
+            }}
             className="px-3 py-1.5 text-piedra-600 hover:bg-piedra-100"
             aria-label={`Uno menos de ${l.nombre}`}
           >
@@ -685,13 +860,24 @@ function LineaDelPedido({
             type="number"
             inputMode="decimal"
             min="0"
-            value={l.cantidad}
-            onChange={(e) => onCantidad(Number(e.target.value))}
+            value={escrito ?? l.cantidad}
+            onChange={(e) => {
+              setEscrito(e.target.value)
+              // Vacío no es cero: borrar el 2 para poner 5 deja la cantidad que había.
+              if (e.target.value.trim() !== '') onEscribir(Math.max(0, Number(e.target.value)))
+            }}
+            onBlur={() => {
+              if (l.cantidad === 0) onCantidad(0)
+              setEscrito(null)
+            }}
             className="w-16 border-x border-borde py-1.5 text-center text-sm tabular-nums outline-none"
             aria-label={`Cantidad de ${l.nombre}`}
           />
           <button
-            onClick={() => onCantidad(l.cantidad + 1)}
+            onClick={() => {
+              setEscrito(null)
+              onCantidad(l.cantidad + 1)
+            }}
             className="px-3 py-1.5 text-piedra-600 hover:bg-piedra-100"
             aria-label={`Uno más de ${l.nombre}`}
           >
@@ -790,11 +976,13 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode })
 function FichaPedido({
   p,
   onCerrar,
+  onModificar,
   onAviso,
   onError,
 }: {
   p: PedidoMayorista
   onCerrar: () => void
+  onModificar: (lineas: LineaArmada[]) => void
   onAviso: (m: string) => void
   onError: (m: string) => void
 }) {
@@ -803,7 +991,16 @@ function FichaPedido({
   const atiende = tienePermiso('mayorista.atender')
   const enCurso = p.estado === 'pendiente' || p.estado === 'confirmado'
   const corrige = atiende && enCurso
-  const [cantidades, setCantidades] = useState<Record<string, number>>({})
+  const [corregidas, setCantidades] = useState<Record<string, number>>({})
+  /*
+    La lista se actualiza sola: si el vendedor lo modifica con la ficha
+    abierta, los renglones cambian debajo de quien lo está corroborando.
+    Hasta que diga que lo vio, no se corrobora.
+  */
+  const [revisionVista, setRevisionVista] = useState(p.revision)
+  const cambioSinVer = corrige && p.revision !== revisionVista
+  // Lo corregido era sobre el pedido de antes: no tapa lo que puso el vendedor.
+  const cantidades = cambioSinVer ? {} : corregidas
 
   const cambios = cantidadesCorregidas(p.lineas, cantidades)
   const lineas = p.lineas.map((l) => ({ ...l, cantidad: cantidades[l.producto_id] ?? l.cantidad }))
@@ -812,6 +1009,8 @@ function FichaPedido({
   const puedeFacturar = atiende && tienePermiso('facturacion.emitir')
   const puedeSinFactura = atiende && tienePermiso('facturacion.vender_sin_factura')
   const puedeRemitir = tienePermiso('facturacion.no_fiscal_emitir')
+  // Los mismos que lo pueden cancelar mientras está para corroborar.
+  const puedeModificar = p.estado === 'pendiente' && (atiende || tienePermiso('mayorista.vender'))
   const puedeCancelar = enCurso && (atiende || p.estado === 'pendiente')
   const frenado = frenadoPorVencido(p)
   const autorizaSinPin = tienePermiso('cuentacorriente.autorizar_vencido')
@@ -829,7 +1028,7 @@ function FichaPedido({
 
   function alConfirmar() {
     accion.mutate(async () => {
-      await confirmarPedido(p.id, cambios)
+      await confirmarPedido(p.id, cambios, revisionVista)
       setCantidades({})
       return p.estado === 'pendiente'
         ? `Pedido ${p.numero}: corroborado, listo para facturar.`
@@ -1001,6 +1200,12 @@ function FichaPedido({
             Armado el {fechaHora(p.armado_en)}
             {p.vendedor_nombre ? ` por ${p.vendedor_nombre}` : ''}
           </p>
+          {p.modificado_en && (
+            <p className="text-xs text-piedra-500">
+              Modificado el {fechaHora(p.modificado_en)}
+              {p.modificado_por_nombre ? ` por ${p.modificado_por_nombre}` : ''}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2">
           <Estado estado={p.estado} />
@@ -1125,6 +1330,25 @@ function FichaPedido({
         </div>
       )}
 
+      {cambioSinVer && (
+        <div className="space-y-2 rounded-lg bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
+          <p role="alert" className="text-sm text-amber-900">
+            {p.modificado_por_nombre ?? 'El vendedor'} modificó este pedido mientras lo tenías abierto. Abajo está como
+            quedó: revisalo de nuevo.
+            {Object.keys(corregidas).length > 0 && ' Las cantidades que habías corregido se borraron.'}
+          </p>
+          <button
+            onClick={() => {
+              setCantidades({})
+              setRevisionVista(p.revision)
+            }}
+            className={botonChico.principal}
+          >
+            Ya lo vi
+          </button>
+        </div>
+      )}
+
       <div>
         {corrige && p.estado === 'pendiente' && (
           <p className="mb-2 text-xs text-piedra-500">
@@ -1155,10 +1379,11 @@ function FichaPedido({
                       inputMode="decimal"
                       min="0"
                       value={l.cantidad}
+                      disabled={cambioSinVer}
                       onChange={(e) =>
                         setCantidades((c) => ({ ...c, [l.producto_id]: Math.max(0, Number(e.target.value)) }))
                       }
-                      className="w-20 rounded-lg border border-borde px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-marca-500"
+                      className="w-20 rounded-lg border border-borde px-2 py-1 text-right text-sm tabular-nums outline-none focus:border-marca-500 disabled:opacity-40"
                       aria-label={`Cantidad de ${l.nombre}`}
                     />
                   ) : (
@@ -1179,7 +1404,7 @@ function FichaPedido({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {corrige && (p.estado === 'pendiente' || cambios.length > 0) && (
+        {corrige && !cambioSinVer && (p.estado === 'pendiente' || cambios.length > 0) && (
           <button onClick={alConfirmar} disabled={ocupado} className={p.estado === 'pendiente' ? boton.principal : boton.secundario}>
             {p.estado === 'pendiente' ? 'Está todo: corroborado' : 'Guardar las cantidades'}
           </button>
@@ -1208,6 +1433,24 @@ function FichaPedido({
         {p.estado === 'facturado' && !p.remito_id && !!p.comprobante_id && puedeRemitir && (
           <button onClick={alRemitir} disabled={ocupado} className={boton.secundario}>
             Remito logístico
+          </button>
+        )}
+        {puedeModificar && !cambioSinVer && (
+          <button
+            onClick={() =>
+              // Con las cantidades que ya se hayan corregido acá. En cero, sale.
+              onModificar(
+                lineas
+                  .filter((l) => l.cantidad > 0)
+                  .map(({ producto_id, codigo, nombre, cantidad, precio, precio_lista }) => ({
+                    producto_id, codigo, nombre, cantidad, precio, precio_lista,
+                  })),
+              )
+            }
+            disabled={ocupado}
+            className={boton.secundario}
+          >
+            Modificar el pedido
           </button>
         )}
         {puedeCancelar && (

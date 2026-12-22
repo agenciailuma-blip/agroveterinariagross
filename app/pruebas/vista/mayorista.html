@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vista de Pedidos mayoristas (datos inventados)</title>
+  </head>
+  <body class="bg-piedra-50">
+    <div id="root"></div>
+    <!--
+      Pedidos mayoristas con datos inventados, sin iniciar sesión ni tocar la
+      base real. Sólo la sirve el servidor de desarrollo:
+      /pruebas/vista/mayorista.html            como el vendedor de calle
+      /pruebas/vista/mayorista.html?local      como el local
+      En la consola: window.modificarDesdeAfuera() simula que otro lo cambió.
+    -->
+    <script type="module" src="./mayorista.tsx"></script>
+  </body>
+</html>

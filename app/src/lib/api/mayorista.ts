@@ -3,7 +3,7 @@ import { hayFiltros } from '@/lib/filtros'
 import type { Filtros } from '@/lib/filtros'
 import { aExcel, descargar, nombreDeArchivo } from '@/lib/importacion/exportar'
 import { ANCHOS_DE_LISTA, hojaDeLista, type ProductoDeLaPlanilla } from '@/lib/importacion/listaMayorista'
-import { supabase } from '@/lib/supabase'
+import { probarServidor, servidorCaido, supabase } from '@/lib/supabase'
 import { todasLasFilas } from '@/lib/api/todasLasFilas'
 import { solicitarCae } from '@/lib/api/facturacion'
 
@@ -162,6 +162,12 @@ export interface PedidoMayorista {
   vencido_autorizado_en: string | null
   vencido_autorizado_por_nombre: string | null
   cliente_pide_proforma: boolean
+  modificado_en: string | null
+  modificado_por_nombre: string | null
+  /** Sube con cada modificación: con ella la base sabe si se está mirando lo último. */
+  revision: number
+  /** Lo armó quien lo mira. */
+  propio: boolean
 }
 
 // ───────────────────────────────────────────────────────────────
@@ -287,6 +293,40 @@ export function agregarLinea(lineas: LineaArmada[], p: ProductoMayorista, cantid
 export function cambiarCantidad(lineas: LineaArmada[], productoId: string, cantidad: number): LineaArmada[] {
   if (!(cantidad > 0)) return lineas.filter((l) => l.producto_id !== productoId)
   return lineas.map((l) => (l.producto_id === productoId ? { ...l, cantidad } : l))
+}
+
+/*
+  Agregar un producto a un pedido que se modifica. Si estaba y se había
+  sacado, vuelve con el precio con el que se pidió: es el que le deja la
+  base, y la pantalla no puede mostrar otro.
+*/
+export function agregarAlModificar(
+  lineas: LineaArmada[],
+  p: ProductoMayorista,
+  cantidad: number,
+  original: LineaPedidoMayorista[],
+): LineaArmada[] {
+  const antes = original.find((l) => l.producto_id === p.producto_id)
+  const nuevas = agregarLinea(lineas, p, cantidad)
+  if (!antes || lineas.some((l) => l.producto_id === p.producto_id)) return nuevas
+  return nuevas.map((l) =>
+    l.producto_id === p.producto_id ? { ...l, precio: antes.precio, precio_lista: antes.precio_lista } : l,
+  )
+}
+
+/* Si lo que hay en pantalla es distinto de lo que ya tiene el pedido. El orden no cuenta. */
+export function cambioElPedido(
+  p: Pick<PedidoMayorista, 'lineas' | 'observaciones'>,
+  lineas: LineaArmada[],
+  observaciones: string,
+  miraPrecio = true,
+): boolean {
+  if ((p.observaciones ?? '').trim() !== observaciones.trim()) return true
+  if (p.lineas.length !== lineas.length) return true
+  return p.lineas.some((a) => {
+    const b = lineas.find((l) => l.producto_id === a.producto_id)
+    return !b || b.cantidad !== a.cantidad || (miraPrecio && b.precio !== a.precio)
+  })
 }
 
 export function totalDe(lineas: { cantidad: number; precio: number }[]): number {
@@ -417,10 +457,63 @@ export function cantidadesCorregidas(
     .map((l) => ({ producto_id: l.producto_id, cantidad: corregidas[l.producto_id] }))
 }
 
-export async function confirmarPedido(id: string, cantidades: { producto_id: string; cantidad: number }[]): Promise<void> {
+/*
+  Guardar los cambios de un pedido que el local todavía no corroboró. Los
+  renglones van completos: la base los reemplaza todos juntos. Necesita
+  señal: a diferencia de uno nuevo, no espera en la cola, porque mientras
+  tanto el local lo puede corroborar.
+*/
+export async function modificarPedido(
+  p: Pick<PedidoMayorista, 'id' | 'revision'>,
+  lineas: LineaArmada[],
+  observaciones: string,
+): Promise<void> {
+  // Después de un corte, los pedidos se descartan solos hasta diez segundos:
+  // quien toca Guardar porque volvió la señal no tiene que esperarlos.
+  if (servidorCaido()) await probarServidor()
+  const { error } = await supabase.rpc('mayorista_modificar_pedido', {
+    p_id: p.id,
+    p_lineas: lineas.map((l) => ({ producto_id: l.producto_id, cantidad: l.cantidad, precio: l.precio })),
+    p_observaciones: observaciones.trim() || null,
+    p_revision: p.revision,
+  })
+  if (error) throw new Error(error.message)
+}
+
+/* Lo que se mandó a guardar en un intento que se cortó. */
+export interface IntentoCortado {
+  lineas: LineaArmada[]
+  observaciones: string
+}
+
+/*
+  Si se cortó mientras se guardaba, los cambios pueden haber entrado igual
+  sin que llegara la respuesta; al reintentar, la base contesta que el
+  pedido ya cambió. Acá se mira si ese cambio es uno de los nuestros: se
+  compara con lo que se mandó, no con la pantalla, que pudo seguir
+  cambiando. Sin permiso de precio, el precio lo pone la base: no se mira.
+*/
+export function esCambioNuestro(
+  revision: number,
+  intentos: IntentoCortado[],
+  ahora: Pick<PedidoMayorista, 'revision' | 'lineas' | 'observaciones'>,
+  miraPrecio: boolean,
+): boolean {
+  return (
+    ahora.revision === revision + 1 && intentos.some((i) => !cambioElPedido(ahora, i.lineas, i.observaciones, miraPrecio))
+  )
+}
+
+/* La revisión es la que tenía a la vista quien corrobora: si cambió, la base lo frena. */
+export async function confirmarPedido(
+  id: string,
+  cantidades: { producto_id: string; cantidad: number }[],
+  revision: number,
+): Promise<void> {
   const { error } = await supabase.rpc('mayorista_confirmar_pedido', {
     p_id: id,
     p_cantidades: cantidades.length > 0 ? cantidades : null,
+    p_revision: revision,
   })
   if (error) throw new Error(error.message)
 }
